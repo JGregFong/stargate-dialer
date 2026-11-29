@@ -7,6 +7,8 @@ import math
 
 import pygame
 
+CLOSING_VIDEO_DELAY = 1.0
+
 
 SUPPLIED_VIDEO = Path(__file__).resolve().parent / 'media' / 'videos' / (
     '38 Minutes of Stargate Rear-Projection Puddle Effect (2160p_24fps_VP9-128kbit_AAC).mkv')
@@ -219,6 +221,7 @@ class HorizonVideo:
         self.active = None
         self.masks = {}
         self.last_frames = {}
+        self.closing_frame_started = None
 
     def prepare(self, radius):
         """Warm both transition buffers while the gate is still dialing."""
@@ -239,6 +242,7 @@ class HorizonVideo:
         if dialer.state == 'connected' and key != self.session:
             self.session, self.active = key, replace(self.settings)
             self.last_frames.clear()
+            self.closing_frame_started = None
         config = self.active
         if config is None or not config.enabled:
             return None
@@ -257,12 +261,23 @@ class HorizonVideo:
             return None
         closing = now - visual.horizon_closing[0] if visual.horizon_closing else None
         elapsed = max(0, now - self.session[1]) if config.loop else dialer.connection.elapsed(now)
-        target = playback_time(config, elapsed, duration, closing)
+        play_closing = closing is not None and closing >= CLOSING_VIDEO_DELAY and not config.loop
+        closing_elapsed = closing-CLOSING_VIDEO_DELAY if play_closing else None
+        target = playback_time(config, elapsed, duration, closing_elapsed)
         diameter = radius * 2 + 1
-        decoder = self.closing_decoder if closing is not None and not config.loop else self.decoder
-        if closing is None and not config.loop:
+        decoder = self.closing_decoder if play_closing else self.decoder
+        if not play_closing and not config.loop:
             self.closing_decoder.request(config.path, config.closing, diameter)
         data = decoder.request(config.path, target, diameter)
+        if play_closing:
+            transition = visual.horizon_closing[0]
+            if data is not None:
+                self.closing_frame_started = transition
+            elif self.closing_frame_started != transition:
+                # Keep the live puddle moving until closing footage is available.
+                # Once closing has begun, a buffer miss must not jump back to it.
+                live_target = playback_time(config, elapsed, duration)
+                data = self.decoder.request(config.path, live_target, diameter)
         if data is None:
             # Decoder handoffs and read-ahead misses must not flash black between
             # valid frames. Keep the last displayed image for this gate size.
@@ -293,5 +308,5 @@ class HorizonVideo:
                 duration = self.decoder.info.get(self.active.path)
                 error = self.decoder.errors.get(self.active.path)
             if duration and not error:
-                return max(.1, duration - self.active.closing)
+                return CLOSING_VIDEO_DELAY+max(.1, duration - self.active.closing)
         return None
