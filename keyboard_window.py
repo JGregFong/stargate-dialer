@@ -58,7 +58,8 @@ class GlyphKeyboard:
             bounds = keyboard_bounds(size,
                                      (x, y+round(self.window.size[1]*.74)), (desktop_w, desktop_h))
             self.keyboard_window = pygame.Window(
-                'Stargate / Glyph Keyboard', size=bounds.size, resizable=True, position=bounds.topleft)
+                'Stargate / Dial Home Device' if self.dialer.theme.offworld else 'Stargate / Glyph Keyboard',
+                size=bounds.size, resizable=True, position=bounds.topleft)
         self.keyboard_visible = True
         self.keyboard_window.show()
         self.keyboard_window.focus()
@@ -68,6 +69,8 @@ class GlyphKeyboard:
         if self.ui.canvas.get_size() != size:
             self.ui.canvas = pygame.Surface(size)
             if self.keyboard_window is not None:
+                self.keyboard_window.title = ('Stargate / Dial Home Device' if self.dialer.theme.offworld
+                                              else 'Stargate / Glyph Keyboard')
                 bounds = keyboard_bounds(size, self.keyboard_window.position,
                                          pygame.display.get_desktop_sizes()[0])
                 self.keyboard_window.size = bounds.size

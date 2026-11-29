@@ -68,5 +68,5 @@ class OffworldRenderer(GateDrawing):
                 self.draw_slot_glyph(self.visual.closing_slots[index], slot,
                                      alpha=self.visual.fade_alpha)
         # The only persistent controls are access to the DHD and traversal.
-        ui.button((435, 883, 215, 30), 'GLYPH KEYBOARD', 'keyboard')
+        ui.button((435, 883, 215, 30), 'DIAL HOME DEVICE', 'keyboard')
         ui.button((675, 883, 155, 30), 'TRAVEL', 'travel', can_travel(d))

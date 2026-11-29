@@ -74,7 +74,7 @@ class DrawingContext:
     def panel(self, rect, color=CYAN, surface=None):
         pygame.draw.rect(surface or self.canvas, color, rect, 1)
 
-    def control(self, rect, enabled=True, selected=False):
+    def control(self, rect, enabled=True, selected=False, *, dim_disabled=True):
         """Draw the shared state treatment for text buttons and glyph tiles."""
         rect = pygame.Rect(rect)
         hot = enabled and rect.collidepoint(self.mouse)
@@ -83,14 +83,14 @@ class DrawingContext:
             border = GREEN
         else:
             fill = (18, 48, 57) if hot else (7, 23, 31)
-            border = CYAN if enabled else DIM
+            border = CYAN if enabled or not dim_disabled else DIM
         pygame.draw.rect(self.canvas, fill, rect)
         pygame.draw.rect(self.canvas, border, rect, 2 if selected else 1)
-        return WHITE if enabled or selected else (112, 145, 150)
+        return WHITE if enabled or selected or not dim_disabled else (112, 145, 150)
 
-    def button(self, rect, label, action, enabled=True, selected=False):
+    def button(self, rect, label, action, enabled=True, selected=False, *, dim_disabled=True):
         rect = pygame.Rect(rect)
-        color = self.control(rect, enabled, selected)
+        color = self.control(rect, enabled, selected, dim_disabled=dim_disabled)
         # Center every label and reduce font size only when the text needs room.
         for size in range(15, 10, -1):
             if size not in self.fonts:

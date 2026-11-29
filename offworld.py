@@ -107,7 +107,7 @@ def draw_keyboard(keyboard):
                             shape, 2 if selected or fading else 1)
         center = point((inner + outer) / 2, angle)
         glyph_color = ((246, 174, 83) if selected else
-                       tuple(min(255, c+(80 if enabled else 44)) for c in color))
+                       tuple(min(255, c+80) for c in color))
         shadow = fitted_dhd_glyph(ui.glyph, glyph_id, (16, 18, 23), inner, outer, angle).copy()
         shadow.set_alpha(150)
         ui.canvas.blit(shadow, shadow.get_rect(center=(center[0]+1, center[1]+2)))
@@ -143,7 +143,8 @@ def draw_keyboard(keyboard):
     ui.button((630, 300, 240, 38), {'dhd': 'DHD DIALING', 'spinning': 'SPINNING DIALING',
                'rotary': 'ROTARY DIALING'}[d.offworld_dialing_mode], 'toggle_offworld_sgc',
               d.state == 'idle' and not keyboard.visual.busy,
-              selected=d.offworld_dialing_mode != 'dhd')
+              selected=d.offworld_dialing_mode != 'dhd' and d.state == 'idle'
+              and not keyboard.visual.busy)
     ui.button((630, 350, 240, 38), f'SPEED: {d.rotation_rpm or DEFAULT_ROTATION_RPM:g} RPM',
               'cycle_speed', d.offworld_dialing_mode != 'dhd'
               and d.state in ('idle', 'failed') and not keyboard.visual.busy)
