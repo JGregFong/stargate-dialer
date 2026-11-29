@@ -7,6 +7,9 @@ from gate_art import filled_gate_glyph
 from glyph_database import glyphs
 from ring_motion import DEFAULT_ROTATION_RPM
 
+DHD_SIZE = (920, 680)
+DHD_CENTER = (320, 322)
+
 # Offworld DHD only; Pygame angles are positive counterclockwise.
 DHD_GLYPH_ROTATIONS = {15: -90, 14: 45, 32: -45, 34: 90, 38: -40, 25: 80, 22: 180, 17: 270, 13: 90, 16: -10, 24: -90,
                        35: 30, 7: 90, 26: 90, 30: 90,
@@ -27,14 +30,14 @@ class Sector:
         self.inner, self.outer, self.angle = inner, outer, angle
 
     def collidepoint(self, point):
-        x, y = point[0] - 640, point[1] - 322
+        x, y = point[0] - DHD_CENTER[0], point[1] - DHD_CENTER[1]
         delta = (math.degrees(math.atan2(y, x)) - self.angle + 180) % 360 - 180
         return self.inner <= math.hypot(x, y) <= self.outer and abs(delta) <= 180 / 19 - 1
 
 
 def point(radius, angle):
     a = math.radians(angle)
-    return (640 + radius * math.cos(a), 322 + radius * math.sin(a))
+    return (DHD_CENTER[0] + radius * math.cos(a), DHD_CENTER[1] + radius * math.sin(a))
 
 
 def fitted_dhd_glyph(glyph, glyph_id, color, inner, outer, angle):
@@ -73,11 +76,11 @@ def draw_keyboard(keyboard):
     keyboard.hover = None
     show_address = keyboard.visual.show_address(d)
     accepting = d.state in ('idle', 'dialing', 'dhd_wait') and not keyboard.visual.busy
-    pygame.draw.circle(ui.canvas, (38, 36, 32), (640, 322), 282)
-    pygame.draw.circle(ui.canvas, theme.dhd_color, (640, 322), 275, 8)
+    pygame.draw.circle(ui.canvas, (38, 36, 32), DHD_CENTER, 282)
+    pygame.draw.circle(ui.canvas, theme.dhd_color, DHD_CENTER, 275, 8)
     if metallic:
-        pygame.draw.circle(ui.canvas, (107, 113, 125), (640, 322), 279, 1)
-        pygame.draw.circle(ui.canvas, (38, 41, 48), (640, 322), 271, 2)
+        pygame.draw.circle(ui.canvas, (107, 113, 125), DHD_CENTER, 279, 1)
+        pygame.draw.circle(ui.canvas, (38, 41, 48), DHD_CENTER, 271, 2)
     for index, glyph_id in enumerate(theme.keyboard_glyphs):
         ring, position = divmod(index, 19)
         inner, outer = ((177, 263) if ring == 0 else (88, 171))
@@ -116,46 +119,46 @@ def draw_keyboard(keyboard):
             ui.canvas.blit(lit_image, lit_image.get_rect(center=center))
         ui.buttons.append((hit, glyph_id, enabled))
     ready = d.state in ('dialing', 'ready') and len(d.sequence) == d.symbol_count and not d.activation_requested
-    pygame.draw.circle(ui.canvas, (42, 31, 28), (640, 322), 84)
+    pygame.draw.circle(ui.canvas, (42, 31, 28), DHD_CENTER, 84)
     active = d.state == 'connected' or (d.activation_requested and d.state in ('dialing', 'ready', 'activating'))
     if active:
         glow = pygame.Surface((168, 168), pygame.SRCALPHA)
         for radius in range(83, 71, -1):
             pygame.draw.circle(glow, (255, 42, 25, (84 - radius) * 5), (84, 84), radius)
-        ui.canvas.blit(glow, (556, 238))
+        ui.canvas.blit(glow, (DHD_CENTER[0]-84, DHD_CENTER[1]-84))
     center_color = (255, 68, 47) if active else (124, 35, 28)
     edge_color = (196, 31, 23) if active else (89, 26, 22)
     for radius in range(72, -1, -1):
         brightness = 1-(radius/72)**2
         color = tuple(round(edge+(center-edge)*brightness)
                       for center, edge in zip(center_color, edge_color))
-        pygame.draw.circle(ui.canvas, color, (640, 322), radius)
-    pygame.draw.circle(ui.canvas, (255, 125, 96) if active else (132, 65, 48), (640, 322), 72, 2)
+        pygame.draw.circle(ui.canvas, color, DHD_CENTER, radius)
+    pygame.draw.circle(ui.canvas, (255, 125, 96) if active else (132, 65, 48), DHD_CENTER, 72, 2)
 
     dome_action = 'dial' if ready else 'shutdown'
     dome_enabled = (ready or d.state not in ('idle', 'failed')) and not (
         d.state == 'connected' and keyboard.visual.activation_locked)
     ui.buttons.append((Dome(), dome_action, dome_enabled))
-    ui.text(f'{theme.name.upper()} / LOCAL DHD', (470, 16), 20, WHITE)
-    ui.button((572, 615, 135, 32), 'TRAVEL', 'travel', can_travel(d))
-    ui.button((950, 300, 240, 38), {'dhd': 'DHD DIALING', 'spinning': 'SPINNING DIALING',
+    ui.text(f'{theme.name.upper()} / LOCAL DHD', (150, 16), 20, WHITE)
+    ui.button((630, 300, 240, 38), {'dhd': 'DHD DIALING', 'spinning': 'SPINNING DIALING',
                'rotary': 'ROTARY DIALING'}[d.offworld_dialing_mode], 'toggle_offworld_sgc',
               d.state == 'idle' and not keyboard.visual.busy,
               selected=d.offworld_dialing_mode != 'dhd')
-    ui.button((950, 350, 240, 38), f'SPEED: {d.rotation_rpm or DEFAULT_ROTATION_RPM:g} RPM',
+    ui.button((630, 350, 240, 38), f'SPEED: {d.rotation_rpm or DEFAULT_ROTATION_RPM:g} RPM',
               'cycle_speed', d.offworld_dialing_mode != 'dhd'
               and d.state in ('idle', 'failed') and not keyboard.visual.busy)
+    ui.button((630, 400, 240, 38), 'TRAVEL', 'travel', can_travel(d))
     if keyboard.hover is not None:
         glyph_id = keyboard.hover
         name = f'{theme.name} / ORIGIN' if glyph_id == 0 else glyphs[glyph_id]
         display_id = 39 if glyph_id == 0 and theme.origin_mark == 'abydos' else glyph_id
-        ui.text(f'GLYPH {display_id:02}', (950, 415), 16, WHITE)
-        ui.centered_slot_text(name.upper(), pygame.Rect(935, 443, 285, 40), 443, 18, WHITE)
+        ui.text(f'GLYPH {display_id:02}', (630, 465), 16, WHITE)
+        ui.centered_slot_text(name.upper(), pygame.Rect(615, 493, 285, 40), 493, 18, WHITE)
     keyboard.keyboard_buttons = ui.buttons[:]
 
 
 class Dome:
     def collidepoint(self, point):
-        return math.hypot(point[0] - 640, point[1] - 322) <= 72
+        return math.hypot(point[0] - DHD_CENTER[0], point[1] - DHD_CENTER[1]) <= 72
 
 

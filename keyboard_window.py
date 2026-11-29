@@ -7,6 +7,7 @@ from drawing_context import DrawingContext
 from glyph_database import glyphs
 from ring_motion import DEFAULT_ROTATION_RPM
 from ui_geometry import BG, CYAN, DIM, WHITE, YELLOW, GREEN
+from offworld import DHD_SIZE
 
 
 def keyboard_bounds(size, position, desktop):
@@ -39,12 +40,22 @@ class GlyphKeyboard:
     def visual(self):
         return self._visual() if callable(self._visual) else self._visual
 
+    def content_rect(self):
+        """Keep the circular offworld keyboard proportional in a resized window."""
+        width, height = self.keyboard_window.size
+        if not self.dialer.theme.offworld:
+            return pygame.Rect(0, 0, width, height)
+        cw, ch = self.ui.canvas.get_size()
+        scale = min(width/cw, height/ch)
+        size = (max(1, round(cw*scale)), max(1, round(ch*scale)))
+        return pygame.Rect((width-size[0])//2, (height-size[1])//2, *size)
+
     def open_keyboard(self):
         if self.keyboard_window is None:
             x, y = self.window.position
             desktop_w, desktop_h = pygame.display.get_desktop_sizes()[0]
-            height = 680 if self.dialer.theme.offworld else 240
-            bounds = keyboard_bounds((1280, height),
+            size = DHD_SIZE if self.dialer.theme.offworld else (1280, 240)
+            bounds = keyboard_bounds(size,
                                      (x, y+round(self.window.size[1]*.74)), (desktop_w, desktop_h))
             self.keyboard_window = pygame.Window(
                 'Stargate / Glyph Keyboard', size=bounds.size, resizable=True, position=bounds.topleft)
@@ -53,7 +64,7 @@ class GlyphKeyboard:
         self.keyboard_window.focus()
 
     def draw_keyboard(self):
-        size = (1280, 680) if self.dialer.theme.offworld else (1280, 240)
+        size = DHD_SIZE if self.dialer.theme.offworld else (1280, 240)
         if self.ui.canvas.get_size() != size:
             self.ui.canvas = pygame.Surface(size)
             if self.keyboard_window is not None:
@@ -66,7 +77,9 @@ class GlyphKeyboard:
             draw_keyboard(self)
             if self.keyboard_window is not None and self.keyboard_visible:
                 surface = self.keyboard_window.get_surface()
-                surface.blit(pygame.transform.smoothscale(self.ui.canvas, surface.get_size()), (0, 0))
+                area = self.content_rect()
+                surface.fill(self.dialer.theme.background)
+                surface.blit(pygame.transform.smoothscale(self.ui.canvas, area.size), area.topleft)
                 self.keyboard_window.flip()
             return
         self.ui.buttons = []
@@ -125,8 +138,9 @@ class GlyphKeyboard:
         if self.modal_open():
             return
         if hasattr(event, 'pos'):
-            ww, wh = self.keyboard_window.size
-            self.keyboard_mouse = (event.pos[0]*self.ui.canvas.get_width()/max(1,ww), event.pos[1]*self.ui.canvas.get_height()/max(1,wh))
+            area = self.content_rect()
+            self.keyboard_mouse = ((event.pos[0]-area.x)*self.ui.canvas.get_width()/max(1, area.width),
+                                   (event.pos[1]-area.y)*self.ui.canvas.get_height()/max(1, area.height))
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for rect, action, enabled in self.keyboard_buttons:
                 if enabled and rect.collidepoint(self.keyboard_mouse):
