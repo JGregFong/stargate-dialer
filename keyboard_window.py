@@ -10,6 +10,13 @@ from ui_geometry import BG, CYAN, DIM, WHITE, YELLOW, GREEN
 from offworld import DHD_SIZE
 
 
+# Glyph numbers follow the physical QWERTY rows, starting with origin at Q.
+GLYPH_KEYS = "qwertyuiop[]asdfghjkl;'zxcvbnm,./123456"
+GLYPH_KEY_BINDINGS = {ord(key): glyph_id
+                      for glyph_id, key in enumerate(GLYPH_KEYS)}
+GLYPH_KEY_BINDINGS[pygame.K_SPACE] = 0
+
+
 def keyboard_bounds(size, position, desktop):
     """Fit the complete client area on screen, allowing room for window chrome."""
     dw, dh = desktop
@@ -94,7 +101,12 @@ class GlyphKeyboard:
         d = self.dialer
         idle = d.state == 'idle' and not self.visual.busy
         accepting_glyphs = (idle or (d.behavior == 'dhd' and d.state in ('dialing', 'dhd_wait'))) and not self.visual.busy
-        origin_color = self.ui.button((55, 19, 235, 42), 'EARTH / ORIGIN', 0, accepting_glyphs and len(d.selected) == d.symbol_count - 1 and not d.origin_selected, selected=d.origin_selected)
+        origin_rect = pygame.Rect(55, 19, 235, 42)
+        origin_enabled = accepting_glyphs and len(d.selected) == d.symbol_count - 1 and not d.origin_selected
+        origin_color = self.ui.control(origin_rect, origin_enabled, selected=d.origin_selected)
+        self.ui.text('EARTH', (75, 24), 15, origin_color)
+        self.ui.text('Q / SPACE', (75, 44), 10, origin_color)
+        self.ui.buttons.append((origin_rect, 0, origin_enabled))
         self.ui.glyph.draw(self.ui.canvas, 0, (261, 40), 30, origin_color, (30, 30))
         for count in (7, 8, 9):
             self.ui.button((355 + (count-7)*80, 19, 70, 42), f'{count} SYM', ('mode', count), idle,
@@ -114,6 +126,7 @@ class GlyphKeyboard:
             color = self.ui.control(rect, enabled, selected=glyph_id in d.selected)
             self.ui.glyph.draw(self.ui.canvas, glyph_id, (rect.centerx, rect.centery - 3), 29, color, (33, 28))
             self.ui.text(f'{glyph_id:02}', (rect.x + 3, rect.bottom - 13), 10, color)
+            self.ui.text(GLYPH_KEYS[glyph_id].upper(), (rect.right - 14, rect.bottom - 13), 10, color)
             self.ui.buttons.append((rect, glyph_id, enabled))
         self.ui.text(glyphs[self.hover].upper() if self.hover else 'SELECT GLYPHS / EARTH IS LAST', (55, 204), 13, YELLOW)
         mode_editable = d.state in ('idle', 'failed') and not self.visual.busy
@@ -156,3 +169,19 @@ class GlyphKeyboard:
                 self.stop_gate(now)
             elif event.key == pygame.K_BACKSPACE:
                 self.action('undo', now)
+            else:
+                self.glyph_key_event(event, now)
+
+    def glyph_key_event(self, event, now):
+        """Use the same enabled controls as mouse input for SGC glyph shortcuts."""
+        if (event.type != pygame.KEYDOWN or self.dialer.theme.offworld or self.modal_open()
+                or getattr(event, 'repeat', False)
+                or getattr(event, 'mod', 0) & (pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_GUI)):
+            return
+        glyph_id = GLYPH_KEY_BINDINGS.get(event.key)
+        if glyph_id is None:
+            return
+        # Refresh eligibility even if several key presses arrive in one frame.
+        self.draw_keyboard()
+        if any(action == glyph_id and enabled for _, action, enabled in self.keyboard_buttons):
+            self.action(glyph_id, now)

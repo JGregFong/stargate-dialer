@@ -400,6 +400,8 @@ class Console:
                         self.action('dial', now)
                     elif event.key == pygame.K_BACKSPACE:
                         self.action('undo', now)
+                    else:
+                        self.keyboard.glyph_key_event(event, now)
             self.gate_audio.update(self.dialer, self.visual.ring_return, now, self.dialer.spin_fraction(now))
             # Reacquire the surface each frame because resizing can replace it.
             surface = self.window.get_surface()
