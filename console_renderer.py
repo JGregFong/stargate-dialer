@@ -332,7 +332,8 @@ class ConsoleRenderer(GateDrawing):
             self.ui.seven_segment_text(
                 f'{seconds // 60:02}:{seconds % 60:02}.{hundredths:02}',
                 (230, 827), 24, WHITE)
-        self.ui.text(d.message.replace('—', '/'), (350, 751), 13, YELLOW)
+        if d.message:
+            self.ui.text(d.message.replace('—', '/'), (350, 751), 13, YELLOW)
 
         idle = d.state == 'idle' and not self.visual.busy
         self.ui.button((35, 883, 182, 30), 'LOAD DESTINATION', 'load', idle)

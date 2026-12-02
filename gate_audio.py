@@ -4,6 +4,8 @@ import random
 import pygame
 from ring_motion import ENCODING_SECONDS
 
+PEGASUS_ARRIVAL_LOCK_DELAY = .55
+
 
 class GateAudio:
     def set_volume(self, volume):
@@ -48,7 +50,7 @@ class GateAudio:
             'fail': ('dial_fail_sg1.mp3',),
             'teleport': ('teleport.mp3',) + tuple(f'teleport_{i}.mp3' for i in range(2, 9)),
             **{f'pegasus_{cue}': (f'pegasus/{cue}.{ext}',) for cue, ext in (
-                ('chevron', 'mp3'), ('chevron_incoming', 'mp3'), ('fail', 'mp3'),
+                ('chevron', 'mp3'), ('fail', 'mp3'),
                 ('lock_incoming', 'mp3'), ('open', 'mp3'), ('roll', 'wav'))},
         }
         for key, names in files.items():
@@ -160,8 +162,7 @@ class GateAudio:
             return
         if arrival != self.incoming_arrival:
             self.incoming_arrival = arrival
-            duration = self.play('pegasus_chevron_incoming', 'chevron')
-            self.incoming_lock_at = now + duration
+            self.incoming_lock_at = now + PEGASUS_ARRIVAL_LOCK_DELAY
         if self.incoming_lock_at is not None and now >= self.incoming_lock_at:
             self.play('pegasus_lock_incoming', 'chevron')
             self.incoming_lock_at = None

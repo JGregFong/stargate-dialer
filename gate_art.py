@@ -59,7 +59,6 @@ def filled_gate_glyph(glyph, glyph_id, size, color):
 
 JEWEL_LIT = (230, 108, 43)
 JEWEL_OFF = (76, 59, 72)
-CHEVRON_CLAMP_ALPHA = 255  # 0 is transparent, 255 is opaque.
 
 
 def chevron_light_color(off, light, lit_color=JEWEL_LIT):
@@ -67,12 +66,11 @@ def chevron_light_color(off, light, lit_color=JEWEL_LIT):
 
 
 def draw_chevron(surface, angle, lit=False, clamp_slide=0, *,
-                 palette=(JEWEL_OFF, JEWEL_LIT), scale=1, mount_radius=366, clamp_alpha=None):
+                 palette=(JEWEL_OFF, JEWEL_LIT), scale=1, mount_radius=366, clamp_alpha=255):
     """A broad, lowered clamp surrounds the narrower, projecting jewel."""
     # Rasterize the adjoining faces once in local orientation. Drawing each face
     # at its gate angle gives their shared edges different pixel-rounding errors.
-    alpha = CHEVRON_CLAMP_ALPHA if clamp_alpha is None else clamp_alpha
-    image, offset = chevron_art(round(float(lit), 3), round(clamp_slide, 3), palette, alpha)
+    image, offset = chevron_art(round(float(lit), 3), round(clamp_slide, 3), palette, clamp_alpha)
     rotated = pygame.transform.rotozoom(image, -angle, scale) if angle % 360 or scale != 1 else image
     mounting_offset = pygame.Vector2(offset)*scale + (0, 366*scale-mount_radius)
     position = mounting_offset.rotate(angle) + CENTER
@@ -80,7 +78,7 @@ def draw_chevron(surface, angle, lit=False, clamp_slide=0, *,
 
 
 @lru_cache(maxsize=128)
-def chevron_art(light, slide, palette=(JEWEL_OFF, JEWEL_LIT), clamp_alpha=CHEVRON_CLAMP_ALPHA):
+def chevron_art(light, slide, palette=(JEWEL_OFF, JEWEL_LIT), clamp_alpha=255):
     """One shared set of face boundaries for every offworld chevron angle."""
     layer = pygame.Surface((1280, 960), pygame.SRCALPHA)
     draw_wings(layer, 0)

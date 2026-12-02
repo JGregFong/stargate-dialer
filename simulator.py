@@ -35,7 +35,7 @@ class Dialer:
         self.activation.reset()
         self.state = 'idle'
         self.connection.arrival_close_at = None
-        self.message = f'SELECT {self.symbol_count - 1} DISTINCT GLYPHS'
+        self.message = ''
         self.destination = 'MANUAL ADDRESS'
         self.started = 0.0
         self.connected_at = 0.0
@@ -193,8 +193,7 @@ class Dialer:
         self.connection.arrival_close_at = None
         self.state = 'idle'
         self.destination = 'MANUAL ADDRESS'
-        prompt = 'SELECT 6 OR 7 DISTINCT GLYPHS' if self.pegasus_dialing else f'SELECT {self.symbol_count - 1} DISTINCT GLYPHS'
-        self.message = message or prompt
+        self.message = message or ''
 
     # Begin the complete-address dialing sequence in computer mode.
     def start(self, now):

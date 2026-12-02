@@ -41,6 +41,7 @@ FLIGHT_SECONDS = .24
 TRANSFER_SECONDS = SPAWN_HOLD_SECONDS + FLIGHT_SECONDS
 ACCENT = (107, 225, 255)
 CHEVRON_PALETTE = ((28, 59, 91), ACCENT)
+CHEVRON_CLAMP_ALPHA = 120  # 0 is transparent, 255 is opaque.
 
 
 class GlyphOutline:
@@ -82,23 +83,56 @@ class Triangle(GlyphOutline):
         self.points = tuple(rounded)
 
 
+KEY_HALF_WIDTH, KEY_HEIGHT = 49, 85
+KEY_INSET = .79
+
+
 def keypad():
     # The five rows cut the three corners from a seven-unit triangular grid.
-    half_width, height = 49, 85
     keys = []
+    vertices = set()
     for row, letters in enumerate(KEY_ROWS):
-        top = 76 + row*height
+        top = 76 + row*KEY_HEIGHT
         for column, letter in enumerate(letters):
-            x = 263 + (column-(len(letters)-1)/2)*half_width
+            x = 263 + (column-(len(letters)-1)/2)*KEY_HALF_WIDTH
             up = (column + (row >= 3)) % 2 == 0
-            points = ((x, top), (x+half_width, top+height), (x-half_width, top+height)) if up else (
-                (x, top+height), (x-half_width, top), (x+half_width, top))
-            keys.append((Triangle(points, inset=.79, corner_radius=0),
+            tip, base = (top, top+KEY_HEIGHT) if up else (top+KEY_HEIGHT, top)
+            points = ((x, tip), (x+KEY_HALF_WIDTH, base), (x-KEY_HALF_WIDTH, base))
+            vertices.update(points)
+            keys.append((Triangle(points, inset=KEY_INSET, corner_radius=0),
                          None if letter == ' ' else GLYPH_IDS[letter]))
-    return keys
+    return keys, vertices
 
 
-KEYS = keypad()
+KEYS, KEY_VERTICES = keypad()
+CORNER_HALF_WIDTH = KEY_HALF_WIDTH*(1-KEY_INSET)
+CORNER_HALF_HEIGHT = KEY_HEIGHT*(1-KEY_INSET)/3
+CORNER_HEXAGONS = tuple(
+    ((x, y-2*CORNER_HALF_HEIGHT), (x+CORNER_HALF_WIDTH, y-CORNER_HALF_HEIGHT),
+     (x+CORNER_HALF_WIDTH, y+CORNER_HALF_HEIGHT), (x, y+2*CORNER_HALF_HEIGHT),
+     (x-CORNER_HALF_WIDTH, y+CORNER_HALF_HEIGHT), (x-CORNER_HALF_WIDTH, y-CORNER_HALF_HEIGHT))
+    for x, y in sorted(KEY_VERTICES)
+)
+
+
+def keypad_perimeter(vertices):
+    top = min(y for _, y in vertices)
+    bottom = max(y for _, y in vertices)
+    top_left, top_right = min(x for x, y in vertices if y == top), max(x for x, y in vertices if y == top)
+    bottom_left = min(x for x, y in vertices if y == bottom)
+    bottom_right = max(x for x, y in vertices if y == bottom)
+    left, right = min(vertices), max(vertices)
+    hull = ((top_left, top), (top_right, top), right,
+            (bottom_right, bottom), (bottom_left, bottom), left)
+    # Trace the combined silhouette so the border follows the exposed hexagon edges.
+    silhouette = pygame.Surface(KEYBOARD_SIZE, pygame.SRCALPHA)
+    pygame.draw.polygon(silhouette, WHITE, hull)
+    for hexagon in CORNER_HEXAGONS:
+        pygame.draw.polygon(silhouette, WHITE, hexagon)
+    return pygame.mask.from_surface(silhouette).outline()
+
+
+KEYPAD_PERIMETER = keypad_perimeter(KEY_VERTICES)
 HUB = (785, 195)
 RIM = tuple((HUB[0]+92*math.cos(math.radians(angle)),
              HUB[1]+92*math.sin(math.radians(angle))) for angle in range(0, 360, 60))
@@ -152,6 +186,7 @@ class AtlantisKeyboard:
         ui.buttons = []
         keyboard.hover = None
         pygame.draw.line(ui.canvas, (65, 62, 100), (42, 57), (938, 57))
+        pygame.draw.lines(ui.canvas, (101, 84, 150), True, KEYPAD_PERIMETER, 2)
 
         show_address = visual.show_address(d)
         address = tuple(d.selected) if show_address else ()
@@ -208,9 +243,8 @@ class AtlantisKeyboard:
                 eased = progress*progress*(3-2*progress)
                 self.glyph(ui.canvas, glyph_id, FINAL.center.lerp(slots[index].center, eased), ACCENT)
 
-        message = d.message
-
-        ui.centered_slot_text(message, pygame.Rect(503, 347, 444, 40), 347, 16, WHITE)
+        if d.message:
+            ui.centered_slot_text(d.message, pygame.Rect(503, 347, 444, 40), 347, 16, WHITE)
         ui.button((722, 416, 176, 40), 'TRAVEL', 'travel', can_travel(d))
         if keyboard.hover is not None:
             glyph_id = keyboard.hover
@@ -237,15 +271,20 @@ GATE_TILES = {angle: tile_outline(angle, 290, 320)
 
 def draw_gate(canvas, lights, track_glyphs, glyphs):
     """Draw a fixed segmented ring with blue Pegasus indicator lights."""
-    for radius, color in ((342, (43, 54, 72)), (337, (114, 133, 151)),
-                          (328, (52, 64, 82)), (300, (32, 46, 65)),
-                          (278, (124, 145, 164)), (273, (29, 49, 73)), (268, (0, 0, 0))):
+    for radius, color in ((342, (114, 133, 151)), (328, (52, 64, 82)),
+                          (300, (32, 46, 65)), (291, (124, 145, 164)),
+                          (273, (29, 49, 73)), (268, (0, 0, 0))):
         pygame.draw.circle(canvas, color, CENTER, radius)
     for angle, tile in GATE_TILES.items():
-        pygame.draw.polygon(canvas, (71, 91, 112), tile.points)
+        neighbor = GATE_TILES[(angle + TILE_ANGLE) % 360]
+        pygame.draw.polygon(canvas, (145, 153, 162),
+                            (tile.points[1], tile.points[2], neighbor.points[3], neighbor.points[0]))
+    for angle, tile in GATE_TILES.items():
+        pygame.draw.polygon(canvas, (35, 56, 85), tile.points)
         if angle in track_glyphs:
             glyph_id, color = track_glyphs[angle]
             glyphs.draw(canvas, glyph_id, tile.center, color, fit=26, outline=tile)
     for angle in GATE_CHEVRONS:
         draw_chevron(canvas, angle, lit=lights.get(angle, 0),
-                     palette=CHEVRON_PALETTE, scale=.78, mount_radius=353)
+                     palette=CHEVRON_PALETTE, scale=.78, mount_radius=353,
+                     clamp_alpha=CHEVRON_CLAMP_ALPHA)
