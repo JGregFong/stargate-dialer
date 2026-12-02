@@ -1,11 +1,13 @@
 """Time-based dialing logic, independent of Pygame."""
-from glyph_database import address_database
+from milkyway_database import address_database
+from pegasus_database import address_database as pegasus_addresses
 from address_validation import AddressValidator
 from dialing_states import update_dialing
 from dhd_queue import DHDQueue, OFFWORLD_ENGAGE_DELAY
 from activation import Activation
 from connection import Connection, TRAVEL_CLOSE_SECONDS
 from themes import EARTH, theme_for
+from pegasus import glyph_routes, LOCK_PAUSE_SECONDS, TILE_SECONDS
 
 # Re-export motion helpers for existing callers.
 from ring_motion import (
@@ -21,12 +23,11 @@ class Dialer:
         self.rotation_origin = lambda: 0.0
         self.connection = Connection(connection_seconds)
         self.activation = Activation()
-        self.addresses = AddressValidator(address_database)
         self.dial_id = 0
         self.behavior = 'current'
         self.theme = EARTH
         self.offworld_dialing_mode = 'dhd'
-        self.symbol_count = 7
+        self.preferred_symbol_count = 7
         self.selected = []
         self.origin_selected = False
         self.sequence = []
@@ -38,6 +39,28 @@ class Dialer:
         self.destination = 'MANUAL ADDRESS'
         self.started = 0.0
         self.connected_at = 0.0
+
+    @property
+    def destinations(self):
+        return pegasus_addresses if self.pegasus_dialing else address_database
+
+    @property
+    def symbol_count(self):
+        if self.pegasus_dialing:
+            return 8 if len(self.selected) >= 7 else 7
+        return self.preferred_symbol_count
+
+    @symbol_count.setter
+    def symbol_count(self, count):
+        self.preferred_symbol_count = count
+
+    @property
+    def offworld_dialing_mode(self):
+        return 'dhd' if self.theme.gate_family == 'Pegasus' else self.preferred_offworld_dialing_mode
+
+    @offworld_dialing_mode.setter
+    def offworld_dialing_mode(self, mode):
+        self.preferred_offworld_dialing_mode = mode
 
     @property
     def offworld_sgc_dialing(self):
@@ -97,17 +120,20 @@ class Dialer:
 
     # Switch between 7-, 8-, and 9-symbol addresses while idle.
     def set_symbol_count(self, count):
-        if self.theme.offworld and count != 7:
+        supported = (7, 8) if self.pegasus_dialing else (7,) if self.theme.offworld else (7, 8, 9)
+        if self.state != 'idle' or count not in supported:
             return False
-        if self.state != 'idle' or count not in (7, 8, 9):
-            return False
-        self.symbol_count = count
+        if not self.pegasus_dialing:
+            self.symbol_count = count
         self.reset()
         return True
 
     # Load an ordered address and automatically queue encoding in DHD mode.
     def load_destination(self, name, now=0):
-        data = address_database[name]
+        data = self.destinations.get(name)
+        if data is None:
+            self.message = 'UNKNOWN DESTINATION'
+            return False
         if self.theme.offworld and any(g not in self.theme.keyboard_glyphs for g in data['Address']):
             self.message = 'ADDRESS CONTAINS A GLYPH UNAVAILABLE ON THIS DHD'
             return False
@@ -134,11 +160,18 @@ class Dialer:
         return True
 
     # Validate glyph entry and immediately queue or resume DHD encoding.
-    def select(self, glyph, now=0):
+    def can_select_glyph(self, glyph):
         if self.theme.offworld and glyph not in self.theme.keyboard_glyphs:
             return False
+        if self.pegasus_dialing:
+            count = self.symbol_count if glyph == 0 else 8
+        else:
+            count = self.symbol_count
+        return AddressValidator.can_select(glyph, self.selected, count, self.origin_selected)
+
+    def select(self, glyph, now=0):
         allowed = self.state == 'idle' or (self.behavior == 'dhd' and self.state in ('dialing', 'dhd_wait'))
-        if not allowed or not self.addresses.can_select(glyph, self.selected, self.symbol_count, self.origin_selected):
+        if not allowed or not self.can_select_glyph(glyph):
             return False
         if glyph == 0:
             self.origin_selected = True
@@ -160,11 +193,12 @@ class Dialer:
         self.connection.arrival_close_at = None
         self.state = 'idle'
         self.destination = 'MANUAL ADDRESS'
-        self.message = message or f'SELECT {self.symbol_count - 1} DISTINCT GLYPHS'
+        prompt = 'SELECT 6 OR 7 DISTINCT GLYPHS' if self.pegasus_dialing else f'SELECT {self.symbol_count - 1} DISTINCT GLYPHS'
+        self.message = message or prompt
 
     # Begin the complete-address dialing sequence in computer mode.
     def start(self, now):
-        if self.behavior == 'dhd' or self.state != 'idle' or not self.addresses.complete(self.selected, self.symbol_count):
+        if self.behavior == 'dhd' or self.state != 'idle' or not AddressValidator.complete(self.selected, self.symbol_count):
             return False
         self.origin_selected = True
         self.sequence = self.selected[:] + [0]
@@ -178,10 +212,18 @@ class Dialer:
 
     # Keep animation and audio on the same floating-point-safe cycle boundary.
     @property
+    def pegasus_dialing(self):
+        return self.theme.gate_family == 'Pegasus'
+
+    @property
     def instant_dhd(self):
-        return self.theme.offworld and self.behavior == 'dhd' and not self.offworld_sgc_dialing
+        return (self.theme.offworld and not self.pegasus_dialing
+                and self.behavior == 'dhd' and not self.offworld_sgc_dialing)
 
     def cycle_durations(self):
+        if self.pegasus_dialing:
+            return [(len(route)-1)*TILE_SECONDS + (LOCK_PAUSE_SECONDS if index else 0)
+                    for index, route in enumerate(glyph_routes(self.symbol_count)[:len(self.sequence)])]
         if self.instant_dhd:
             return [OFFWORLD_ENGAGE_DELAY]*len(self.sequence)
         if self.rotation_rpm is None:
@@ -193,6 +235,8 @@ class Dialer:
         return sum(self.cycle_durations()[:count])
 
     def spin_fraction(self, now):
+        if self.pegasus_dialing:
+            return 1.0
         if self.instant_dhd:
             return 0.0
         if self.rotation_rpm is None or not self.sequence:
@@ -201,10 +245,24 @@ class Dialer:
         duration = self.cycle_durations()[index]
         return (duration - ENCODING_SECONDS) / duration
 
+    def pegasus_motion(self, now):
+        """The active symbol and stationary tile it currently occupies."""
+        if self.state != 'dialing' or now < self.started:
+            return None
+        index, phase = self.dialing_position(now)
+        if index >= len(self.sequence):
+            return None
+        route = glyph_routes(self.symbol_count)[index]
+        elapsed = phase*self.cycle_durations()[index] - (LOCK_PAUSE_SECONDS if index else 0)
+        if elapsed < -1e-7:
+            return None
+        tile = min(len(route)-2, int((elapsed+1e-7)/TILE_SECONDS))
+        return self.sequence[index], route[tile]
+
     def dialing_position(self, now):
         """One shared, boundary-safe cycle clock for animation and sound."""
         elapsed = max(0.0, now-self.started)
-        if self.rotation_rpm is not None or self.instant_dhd:
+        if self.rotation_rpm is not None or self.instant_dhd or self.pegasus_dialing:
             durations = self.cycle_durations()
             for index, duration in enumerate(durations):
                 if elapsed < duration - 1e-7:
@@ -254,7 +312,7 @@ class Dialer:
 
     # Check address order and eligibility before connecting or reporting failure.
     def resolve_connection(self, now):
-        result = self.addresses.resolve(self.selected, origin=self.theme.name)
+        result = AddressValidator(self.destinations).resolve(self.selected, origin=self.theme.name)
         if result.destination is not None:
             self.destination = result.destination.upper()
         self.state = 'connected' if result.available else 'failed'
@@ -277,7 +335,7 @@ class Dialer:
         self.connection.destination = self.connection.destination or target.name
         self.connection.arrival_close_at = now+TRAVEL_CLOSE_SECONDS
         self.theme = target
-        if target.offworld:
+        if target.offworld and not self.pegasus_dialing:
             self.symbol_count = 7
         self.behavior = 'dhd' if target.offworld else 'current'
         self.destination = origin.name.upper()

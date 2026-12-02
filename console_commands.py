@@ -1,7 +1,4 @@
 """Console command parsing and dispatch through the shared action controller."""
-from glyph_database import address_database
-
-
 class ConsoleCommands:
     def __init__(self, *, dialer, visual, input_state, iris, action, stop_gate, reset_gate, set_iris):
         self.dialer = dialer
@@ -42,7 +39,7 @@ class ConsoleCommands:
                 if len(query) >= 2 and query[0] == query[-1] and query[0] in ('"', "'"):
                     query = query[1:-1]
                 normalized = ' '.join(query.split()).casefold()
-                name = next((name for name in address_database
+                name = next((name for name in d.destinations
                              if ' '.join(name.split()).casefold() == normalized), None)
                 if name is None:
                     d.message = 'UNKNOWN DESTINATION / SEARCH THE ADDRESS ARCHIVE'

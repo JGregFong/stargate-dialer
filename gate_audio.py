@@ -28,6 +28,8 @@ class GateAudio:
         self.computer_stage = None
         self.offworld_chevron_bag = []
         self.last_offworld_chevron = None
+        self.incoming_arrival = None
+        self.incoming_lock_at = None
         if not pygame.mixer.get_init():
             return
         pygame.mixer.set_num_channels(max(9, pygame.mixer.get_num_channels()))
@@ -45,6 +47,9 @@ class GateAudio:
             'close': ('close.mp3', 'gate_close.mp3'),
             'fail': ('dial_fail_sg1.mp3',),
             'teleport': ('teleport.mp3',) + tuple(f'teleport_{i}.mp3' for i in range(2, 9)),
+            **{f'pegasus_{cue}': (f'pegasus/{cue}.{ext}',) for cue, ext in (
+                ('chevron', 'mp3'), ('chevron_incoming', 'mp3'), ('fail', 'mp3'),
+                ('lock_incoming', 'mp3'), ('open', 'mp3'), ('roll', 'wav'))},
         }
         for key, names in files.items():
             self.sounds[key] = []
@@ -143,6 +148,24 @@ class GateAudio:
         if channel in self.channels:
             self.channels[channel].stop()
 
+    def play_gate(self, dialer, cue, channel, loop=False):
+        if dialer.pegasus_dialing:
+            cue = f'pegasus_{cue}'
+        return self.play(cue, channel, loop=True) if loop else self.play(cue, channel)
+
+    def update_pegasus_arrival(self, dialer, now):
+        arrival = dialer.connection.arrival_close_at
+        if not dialer.pegasus_dialing or dialer.state != 'connected' or arrival is None:
+            self.incoming_arrival = self.incoming_lock_at = None
+            return
+        if arrival != self.incoming_arrival:
+            self.incoming_arrival = arrival
+            duration = self.play('pegasus_chevron_incoming', 'chevron')
+            self.incoming_lock_at = now + duration
+        if self.incoming_lock_at is not None and now >= self.incoming_lock_at:
+            self.play('pegasus_lock_incoming', 'chevron')
+            self.incoming_lock_at = None
+
     # Synchronize roll, chevrons, activation, shutdown, and failure with gate state.
     def update(self, dialer, ring_return, now, spin_fraction):
         spin_fraction = dialer.spin_fraction(now)
@@ -150,7 +173,16 @@ class GateAudio:
         returning = ring_return is not None
         self.update_computer(dialer, returning, now, spin_fraction)
         spin_key = None
-        if dialer.theme.offworld:
+        self.update_pegasus_arrival(dialer, now)
+        if dialer.pegasus_dialing:
+            if dialer.pegasus_motion(now) is not None:
+                spin_key = ('pegasus', dialer.dial_id)
+            if dialer.locked and state in ('dialing', 'dhd_wait', 'ready', 'activating'):
+                token = (dialer.dial_id, dialer.locked-1)
+                if token != self.engaged:
+                    self.play('pegasus_chevron', 'chevron')
+                    self.engaged = token
+        elif dialer.theme.offworld:
             if returning:
                 # Continue the existing loop only until the centered stop.
                 if now < ring_return[0]+ring_return[2]:
@@ -193,7 +225,7 @@ class GateAudio:
             if spin_key is None:
                 self.stop('roll')
             else:
-                self.play('roll', 'roll', loop=True)
+                self.play_gate(dialer, 'roll', 'roll', loop=True)
             self.spin_key = spin_key
         if returning:
             if not self.returning:
@@ -201,21 +233,21 @@ class GateAudio:
             return_end = ring_return[0] + ring_return[2]
             cue_at = return_end if dialer.theme.offworld else return_end-.5
             if not self.return_failure_played and now >= cue_at:
-                self.play('fail', 'effect')
+                self.play_gate(dialer, 'fail', 'effect')
                 self.return_failure_played = True
         elif self.returning and not self.return_failure_played:
             # Fall back if a delayed frame skipped the early cue.
-            self.play('fail', 'effect')
+            self.play_gate(dialer, 'fail', 'effect')
             self.return_failure_played = True
         if state != self.previous_state:
             if state == 'connected':
-                self.open_duration = self.play('open', 'effect') or 1.2
+                self.open_duration = self.play_gate(dialer, 'open', 'effect') or 1.2
                 self.play('wormhole', 'wormhole', loop=True)
             elif self.previous_state == 'connected':
                 self.stop('wormhole')
                 self.close_duration = self.play('close', 'effect') or 1.2
             elif state == 'failed':
-                self.play('fail', 'effect')
+                self.play_gate(dialer, 'fail', 'effect')
             if state == 'idle':
                 self.engaged = None
         self.previous_state = state

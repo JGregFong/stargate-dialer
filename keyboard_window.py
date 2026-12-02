@@ -2,9 +2,11 @@
 
 Dependencies are injected explicitly; this component owns its interaction state.
 """
+import time
 import pygame
+from atlantis import AtlantisKeyboard, DHD_WINDOW_SIZE, KEYBOARD_SIZE
 from drawing_context import DrawingContext
-from glyph_database import glyphs
+from milkyway_database import glyphs
 from ring_motion import DEFAULT_ROTATION_RPM
 from ui_geometry import BG, CYAN, DIM, WHITE, YELLOW, GREEN
 from offworld import DHD_SIZE
@@ -42,13 +44,14 @@ class GlyphKeyboard:
         self.keyboard_buttons = []
         self.keyboard_mouse = (-1, -1)
         self.hover = None
+        self.atlantis = AtlantisKeyboard()
 
     @property
     def visual(self):
         return self._visual() if callable(self._visual) else self._visual
 
     def content_rect(self):
-        """Keep the circular offworld keyboard proportional in a resized window."""
+        """Keep the offworld keyboard proportional in a resized window."""
         width, height = self.keyboard_window.size
         if not self.dialer.theme.offworld:
             return pygame.Rect(0, 0, width, height)
@@ -57,13 +60,25 @@ class GlyphKeyboard:
         size = (max(1, round(cw*scale)), max(1, round(ch*scale)))
         return pygame.Rect((width-size[0])//2, (height-size[1])//2, *size)
 
+    def preferred_size(self):
+        if self.dialer.theme.atlantis:
+            return KEYBOARD_SIZE
+        return DHD_SIZE if self.dialer.theme.offworld else (1280, 240)
+
+    def window_bounds(self, position, desktop):
+        size = self.preferred_size()
+        if self.dialer.theme.atlantis:
+            width, height = DHD_WINDOW_SIZE
+            scale = min(1, max(1, desktop[0]-40)/width, max(1, desktop[1]-60)/height)
+            size = (max(1, round(width*scale)), max(1, round(height*scale)))
+        return keyboard_bounds(size, position, desktop)
+
     def open_keyboard(self):
         if self.keyboard_window is None:
             x, y = self.window.position
             desktop_w, desktop_h = pygame.display.get_desktop_sizes()[0]
-            size = DHD_SIZE if self.dialer.theme.offworld else (1280, 240)
-            bounds = keyboard_bounds(size,
-                                     (x, y+round(self.window.size[1]*.74)), (desktop_w, desktop_h))
+            bounds = self.window_bounds((x, y+round(self.window.size[1]*.74)),
+                                        (desktop_w, desktop_h))
             self.keyboard_window = pygame.Window(
                 'Stargate / Dial Home Device' if self.dialer.theme.offworld else 'Stargate / Glyph Keyboard',
                 size=bounds.size, resizable=True, position=bounds.topleft)
@@ -71,20 +86,22 @@ class GlyphKeyboard:
         self.keyboard_window.show()
         self.keyboard_window.focus()
 
-    def draw_keyboard(self):
-        size = DHD_SIZE if self.dialer.theme.offworld else (1280, 240)
+    def draw_keyboard(self, now=None):
+        size = self.preferred_size()
         if self.ui.canvas.get_size() != size:
             self.ui.canvas = pygame.Surface(size)
             if self.keyboard_window is not None:
-                self.keyboard_window.title = ('Stargate / Dial Home Device' if self.dialer.theme.offworld
-                                              else 'Stargate / Glyph Keyboard')
-                bounds = keyboard_bounds(size, self.keyboard_window.position,
-                                         pygame.display.get_desktop_sizes()[0])
+
+                bounds = self.window_bounds(self.keyboard_window.position,
+                                            pygame.display.get_desktop_sizes()[0])
                 self.keyboard_window.size = bounds.size
                 self.keyboard_window.position = bounds.topleft
         if self.dialer.theme.offworld:
-            from offworld import draw_keyboard
-            draw_keyboard(self)
+            if self.dialer.theme.atlantis:
+                self.atlantis.draw(self, time.monotonic() if now is None else now)
+            else:
+                from offworld import draw_keyboard
+                draw_keyboard(self)
             if self.keyboard_window is not None and self.keyboard_visible:
                 surface = self.keyboard_window.get_surface()
                 area = self.content_rect()
@@ -128,7 +145,7 @@ class GlyphKeyboard:
             self.ui.text(f'{glyph_id:02}', (rect.x + 3, rect.bottom - 13), 10, color)
             self.ui.text(GLYPH_KEYS[glyph_id].upper(), (rect.right - 14, rect.bottom - 13), 10, color)
             self.ui.buttons.append((rect, glyph_id, enabled))
-        self.ui.text(glyphs[self.hover].upper() if self.hover else 'SELECT GLYPHS / EARTH IS LAST', (55, 204), 13, YELLOW)
+
         mode_editable = d.state in ('idle', 'failed') and not self.visual.busy
         self.ui.button((780, 201, 145, 28), 'DHD', 'toggle_dialing',
                        mode_editable, selected=d.behavior == 'dhd')
@@ -147,6 +164,9 @@ class GlyphKeyboard:
             self.keyboard_window.flip()
 
     def keyboard_event(self, event, now):
+        if event.type == pygame.WINDOWLEAVE and self.dialer.theme.atlantis:
+            self.keyboard_mouse = (-1, -1)
+            return
         if event.type == pygame.WINDOWCLOSE:
             self.keyboard_window.hide()
             self.keyboard_visible = False
@@ -158,12 +178,20 @@ class GlyphKeyboard:
             self.keyboard_mouse = ((event.pos[0]-area.x)*self.ui.canvas.get_width()/max(1, area.width),
                                    (event.pos[1]-area.y)*self.ui.canvas.get_height()/max(1, area.height))
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.dialer.theme.atlantis:
+                self.draw_keyboard(now)
             for rect, action, enabled in self.keyboard_buttons:
                 if enabled and rect.collidepoint(self.keyboard_mouse):
                     self.action(action, now)
                     break
         elif event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            if self.dialer.theme.atlantis and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.draw_keyboard(now)
+                for _, action, enabled in self.keyboard_buttons:
+                    if enabled and action in ('dial', 'shutdown'):
+                        self.action(action, now)
+                        break
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self.action('dial', now)
             elif event.key == pygame.K_ESCAPE:
                 self.stop_gate(now)
@@ -173,7 +201,7 @@ class GlyphKeyboard:
                 self.glyph_key_event(event, now)
 
     def glyph_key_event(self, event, now):
-        """Use the same enabled controls as mouse input for SGC glyph shortcuts."""
+        """Use the same enabled controls as mouse input for glyph shortcuts."""
         if (event.type != pygame.KEYDOWN or self.dialer.theme.offworld or self.modal_open()
                 or getattr(event, 'repeat', False)
                 or getattr(event, 'mod', 0) & (pygame.KMOD_CTRL | pygame.KMOD_ALT | pygame.KMOD_GUI)):

@@ -75,8 +75,8 @@ def capture_preferences(settings, dialer, audio):
         'random_duration': dialer.connection.randomize_duration,
         'rpm': dialer.rotation_rpm,
         'behavior': dialer.behavior,
-        'symbol_count': dialer.symbol_count,
-        'offworld_dialing_mode': dialer.offworld_dialing_mode,
+        'symbol_count': dialer.preferred_symbol_count,
+        'offworld_dialing_mode': dialer.preferred_offworld_dialing_mode,
         'video': {'path': video.path, 'enabled': video.enabled, 'loop': video.loop,
                   'opening': video.opening, 'closing': video.closing},
     }

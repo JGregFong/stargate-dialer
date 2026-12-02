@@ -223,3 +223,7 @@ __marimo__/
 
 # Keep the hand-maintained executable build specification.
 !StargateDialer.spec
+
+# Locally supplied Atlantis font and its accompanying license notes.
+/atlantis-glyphs.ttf
+/atlantis-glyphs-readme.txt

@@ -206,7 +206,9 @@ class ConsoleRenderer(GateDrawing):
         self.iris.draw(self.ui.canvas, CENTER, HORIZON_RADIUS, now, YELLOW)
         illuminated_chevrons = len(self.visual.closing_glyphs) if self.visual.horizon_closing is not None else d.locked
         # Gate chevrons, exterior connections, and address slot contents.
-        active_angles = dialing_angles(d.symbol_count)
+        symbol_count = (illuminated_chevrons if self.visual.incoming and illuminated_chevrons in (7, 8, 9)
+                        else d.symbol_count)
+        active_angles = dialing_angles(symbol_count)
         # Inactive bottom chevrons are drawn without a glyph-slot connection.
         for index, clockwise_angle in enumerate(active_angles + tuple(a for a in CHEVRON_ANGLES if a not in active_angles)):
             angle = clockwise_angle - 90

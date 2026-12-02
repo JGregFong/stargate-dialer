@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import pygame
 from glyph import Glyph
-from glyph_database import address_database
+from milkyway_database import address_database
 from simulator import Dialer
 from gate_audio import GateAudio
 from iris import Iris
@@ -149,8 +149,8 @@ class Console:
             self.reset_gate(now, 'STARGATE DISENGAGED')
             self.gate_audio.update(d, self.offworld_visual.ring_return, now, d.spin_fraction(now))
             if interrupted and self.offworld_visual.ring_return is None:
-                # Instant mode has no braking completion to trigger this cue.
-                self.gate_audio.play('fail', 'effect')
+                # Fixed-track and instant modes complete an interrupted dial immediately.
+                self.gate_audio.play_gate(d, 'fail', 'effect')
         else:
             was_connected = d.state == 'connected'
             if was_connected:
@@ -205,7 +205,8 @@ class Console:
     def action(self, action, now):
         d = self.dialer
         if action == 'toggle_offworld_sgc':
-            if d.theme.offworld and d.state == 'idle' and not self.visual.busy:
+            if (d.theme.offworld and not d.pegasus_dialing
+                    and d.state == 'idle' and not self.visual.busy):
                 rotation = self.track_rotation(now)
                 self.visual.rest_rotation = self.visual.last_ring_rotation = rotation
                 self.visual.spin_started = self.visual.spin_stop = None
@@ -239,7 +240,7 @@ class Console:
                     if self.keyboard.keyboard_window is not None:
                         self.keyboard.keyboard_window.hide()
                     self.keyboard.keyboard_visible = False
-                self.keyboard.draw_keyboard()
+                self.keyboard.draw_keyboard(now)
             return
         if isinstance(action, int):
             previous_count = len(d.selected)
@@ -359,7 +360,7 @@ class Console:
             self.ui.mouse = ((mx - viewport.x) * W / viewport.width, (my - viewport.y) * H / viewport.height)
             self.update_gate(now)
             self.renderer.draw(now)
-            self.keyboard.draw_keyboard()
+            self.keyboard.draw_keyboard(now)
             for event in pygame.event.get():
                 event_window = getattr(event, 'window', None)
                 window_id = getattr(event_window, 'id', event_window)
@@ -421,10 +422,12 @@ class Console:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--preview', type=Path, help='Save a connected-state screenshot and exit')
-    parser.add_argument('--theme', choices=('earth', 'abydos'), default='earth',
+    parser.add_argument('--theme', choices=('earth', 'abydos', 'atlantis'), default='earth',
                         help='Preview a planet environment without travelling')
     parser.add_argument('--abydos', dest='theme', action='store_const', const='abydos',
                         help='Start directly on Abydos (shortcut for --theme abydos)')
+    parser.add_argument('--atlantis', dest='theme', action='store_const', const='atlantis',
+                        help='Start directly on Atlantis (shortcut for --theme atlantis)')
     parser.add_argument('--keyboard-preview', type=Path, help='Save the glyph keyboard and exit')
     parser.add_argument('--rpm', type=validate_rpm, default=None,
                         help='Ring speed override (otherwise restore saved speed, or default to 5)')

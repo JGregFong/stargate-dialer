@@ -4,7 +4,7 @@ import pygame
 from themes import theme_for
 from ui_geometry import WHITE
 from gate_art import filled_gate_glyph
-from glyph_database import glyphs
+from milkyway_database import glyphs
 from ring_motion import DEFAULT_ROTATION_RPM
 
 DHD_SIZE = (920, 680)

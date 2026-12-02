@@ -1,9 +1,18 @@
 """Cached, stationary Milky Way gate artwork in screen-pixel coordinates."""
 import math
 import random
+from functools import lru_cache
 import pygame
 from ui_geometry import CENTER, CHEVRON_ANGLES
 from ring_motion import tile_angles
+
+# Artwork corrections apply only to the offworld gate's glyph ring.
+OFFWORLD_GATE_GLYPH_ROTATIONS = {
+    2: 5,  # Virgo: counterclockwise.
+    31: 30,  # Monoceros: counterclockwise.
+    37: 120,  # Leo Minor: half turn, then 60 degrees clockwise.
+    38: 40,  # Leo: counterclockwise.
+}
 
 # Gate-only intentional counters in the bundled font artwork.
 GATE_GLYPH_OPENINGS = {
@@ -50,17 +59,57 @@ def filled_gate_glyph(glyph, glyph_id, size, color):
 
 JEWEL_LIT = (230, 108, 43)
 JEWEL_OFF = (76, 59, 72)
+CHEVRON_CLAMP_ALPHA = 255  # 0 is transparent, 255 is opaque.
 
 
-def chevron_light_color(off, light):
-    return tuple(round(a+(b-a)*light) for a, b in zip(off, JEWEL_LIT))
+def chevron_light_color(off, light, lit_color=JEWEL_LIT):
+    return tuple(round(a+(b-a)*light) for a, b in zip(off, lit_color))
 
 
-def draw_chevron(surface, angle, lit=False, clamp_slide=0):
+def draw_chevron(surface, angle, lit=False, clamp_slide=0, *,
+                 palette=(JEWEL_OFF, JEWEL_LIT), scale=1, mount_radius=366, clamp_alpha=None):
     """A broad, lowered clamp surrounds the narrower, projecting jewel."""
-    draw_wings(surface, angle)
-    draw_clamp(surface, angle, lit, clamp_slide)
-    draw_jewel(surface, angle, lit)
+    # Rasterize the adjoining faces once in local orientation. Drawing each face
+    # at its gate angle gives their shared edges different pixel-rounding errors.
+    alpha = CHEVRON_CLAMP_ALPHA if clamp_alpha is None else clamp_alpha
+    image, offset = chevron_art(round(float(lit), 3), round(clamp_slide, 3), palette, alpha)
+    rotated = pygame.transform.rotozoom(image, -angle, scale) if angle % 360 or scale != 1 else image
+    mounting_offset = pygame.Vector2(offset)*scale + (0, 366*scale-mount_radius)
+    position = mounting_offset.rotate(angle) + CENTER
+    surface.blit(rotated, rotated.get_rect(center=(round(position.x), round(position.y))))
+
+
+@lru_cache(maxsize=128)
+def chevron_art(light, slide, palette=(JEWEL_OFF, JEWEL_LIT), clamp_alpha=CHEVRON_CLAMP_ALPHA):
+    """One shared set of face boundaries for every offworld chevron angle."""
+    layer = pygame.Surface((1280, 960), pygame.SRCALPHA)
+    draw_wings(layer, 0)
+    assembly = pygame.Surface(layer.get_size(), pygame.SRCALPHA)
+    if clamp_alpha == 255:
+        draw_clamp(assembly, 0, light, slide, palette=palette)
+    else:
+        clamp = pygame.Surface(layer.get_size(), pygame.SRCALPHA)
+        ribs = pygame.Surface(layer.get_size(), pygame.SRCALPHA)
+        draw_clamp(clamp, 0, light, slide, palette=palette, rib_surface=ribs)
+        clamp.set_alpha(clamp_alpha)
+        assembly.blit(clamp, (0, 0))
+        assembly.blit(ribs, (0, 0))
+    draw_jewel(assembly, 0, light, palette=palette)
+    # Mirror the right-hand raster, including the jewel's overlap, so diagonal
+    # rounding cannot leave the left inner rail thicker than the right one.
+    bounds = assembly.get_bounding_rect()
+    right = assembly.subsurface((CENTER[0]+1, bounds.y,
+                                 bounds.right-CENTER[0]-1, bounds.height)).copy()
+    assembly.fill((0, 0, 0, 0), (0, 0, CENTER[0], assembly.get_height()))
+    assembly.blit(pygame.transform.flip(right, True, False),
+                  (2*CENTER[0]-bounds.right+1, bounds.y))
+    layer.blit(assembly, (0, 0))
+    bounds = layer.get_bounding_rect().inflate(6, 6)
+    # Keep the rotation pivot on a whole pixel and leave filtering room at edges.
+    bounds.width += bounds.width % 2
+    bounds.height += bounds.height % 2
+    offset = (bounds.centerx-CENTER[0], bounds.centery-CENTER[1])
+    return layer.subsurface(bounds).copy(), offset
 
 
 def chevron_geometry(surface, angle, lateral_scale):
@@ -88,86 +137,104 @@ def draw_wings(surface, angle):
         def points(vertices):
             return [(side*x, radius) for x, radius in vertices]
 
-        # Each wing starts beside the jewel and slopes down toward its fine tip.
-        face((29, 35, 47), points([(27, 352), (98, 335), (98, 331), (30, 342)]))
-        plate = [(31, 367), (66, 355), (98, 335), (27, 352)]
+        # A shallow curved crown meets a level lower edge at the fine outer tip.
+        crest = [(31+77*i/20, 367-15*(i/20)**2) for i in range(21)]
+        face((29, 35, 47), points([(27, 352), (108, 352), (108, 347), (28, 347)]))
+        plate = crest + [(27, 352)]
         face((119, 132, 154), points(plate))
         face((170, 179, 196), points(plate), 1)
-        face((77, 90, 113), points([(27, 352), (98, 335), (95, 332), (28, 347)]))
+        face((77, 90, 113), points([(27, 352), (108, 352), (104, 349), (28, 349)]))
         # Shallow panel seams echo the triangular engraving on the prop.
-        pygame.draw.line(surface, (88, 101, 124), p(side*45, 362), p(side*65, 343), 1)
-        pygame.draw.line(surface, (88, 101, 124), p(side*33, 352), p(side*64, 353), 1)
+        pygame.draw.line(surface, (88, 101, 124), p(side*45, 365), p(side*67, 353), 1)
+        pygame.draw.line(surface, (88, 101, 124), p(side*33, 353), p(side*62, 361), 1)
 
 
-def draw_clamp(surface, angle, lit=False, slide=0):
-    """Ribbed V frame, narrowed more at its inward tip than its shoulders."""
+def draw_clamp(surface, angle, lit=False, slide=0, *,
+               palette=(JEWEL_OFF, JEWEL_LIT), rib_surface=None):
+    """Broad straight-sided V housing with a short, flat lower foot."""
     project, _ = chevron_geometry(surface, angle, .927)
 
     def p(x, radius):
-        # Flare the outer shoulders by 10%, preserving the inner clamp width.
-        outward = max(0, min(1, (radius-267)/96))
-        flare = 1 + .1*outward
-        # Reduce shoulder width 10% and inward width 30%; ribs and rails
-        # follow the same taper so their edges stay aligned with the housing.
-        taper = .63 + .27*outward
-        # Lift the lower bevel and surrounding tip, blending into the shoulders.
-        lower_lift = 16*max(0, min(1, (310-radius)/30))
-        px, py = project(x*flare*taper, radius-10+lower_lift)
+        # Use one linear projection so the ribs, channel, and frame share edges.
+        px, py = project(x, radius)
         a = math.radians(angle)
         return px-slide*math.sin(a), py+slide*math.cos(a)
 
     def face(color, points, width=0):
         pygame.draw.polygon(surface, color, [p(x, r) for x, r in points], width)
-    outer = [(-48, 363), (48, 363), (21, 267), (-21, 267)]
-    face((16, 19, 24), [(-51, 361), (51, 361), (23, 261), (-23, 261)])
-    face((81, 88, 103), outer)
+    outer = [(-54, 352), (54, 352), (14, 263), (-14, 263)]
+    face((16, 19, 24), [(-56, 351), (56, 351), (16, 258), (-16, 258)])
+    face((67, 74, 88), outer)
     face((106, 115, 133), outer, 1)
-    face((39, 45, 58), [(-23, 353), (23, 353), (6, 281), (-6, 281)])
+    face((30, 35, 45), [(-29, 352), (29, 352), (6, 279), (-6, 279)])
+    # Draw the inner faces before the ribs so each rib reaches the channel edge.
+    for side in (-1, 1):
+        face((149, 159, 179), [(side*31, 354), (side*23, 354),
+                              (side*4, 279), (side*8, 279)])
     # Six ribs per side extend down the shoulders, leaving the inward tip bare.
+    if rib_surface is None:
+        rib_surface = surface
+    rib_color = chevron_light_color(palette[0], lit, palette[1])
     for side in (-1, 1):
         for i in range(6):
-            r = 359-i*10
+            r = 347-i*9
             # Interpolate the housing edge at each end of the rib's depth.
-            outside = 48-(363-r)*27/96
-            outside_bottom = 48-(363-(r-4))*27/96
-            inside = 21-(353-r)*15/72
-            face(chevron_light_color(JEWEL_OFF, lit),
-                 [(side*outside, r), (side*inside, r),
-                  (side*(inside-1), r-4), (side*outside_bottom, r-4)])
-            pygame.draw.line(surface, chevron_light_color(JEWEL_OFF, lit),
+            outside = 54-(352-r)*40/89
+            outside_bottom = 54-(352-(r-4))*40/89
+            # Begin the darkened section at the outer edge of the inner rail.
+            inside = 31-(354-r)*23/75
+            inside_bottom = 31-(354-(r-4))*23/75
+            pygame.draw.polygon(rib_surface, rib_color,
+                                [p(side*outside, r), p(side*inside, r),
+                                 p(side*inside_bottom, r-4), p(side*outside_bottom, r-4)])
+            pygame.draw.line(rib_surface, rib_color,
                              p(side*outside, r), p(side*inside, r), 1)
-            pygame.draw.circle(surface, (33, 38, 47), p(side*(outside-2), r-2), 1)
-    # Long beveled rails remain part of the clamp, outside the jewel channel.
-    for side in (-1, 1):
-        face((149, 159, 179), [(side*24, 366), (side*20, 365),
-                                      (side*5, 284), (side*9, 284)])
+            # The inner extension slopes down slightly while the main rib stays level.
+            drop = 1.5
+            tip = 23-(354-(r-drop))*19/75
+            tip_bottom = 23-(354-(r-4-drop))*19/75
+            extension_color = tuple(round(c*.82) for c in rib_color)
+            pygame.draw.polygon(rib_surface, extension_color,
+                                [p(side*inside, r), p(side*tip, r-drop),
+                                 p(side*tip_bottom, r-4-drop), p(side*inside_bottom, r-4)])
+            pygame.draw.circle(rib_surface, (33, 38, 47), p(side*(outside-2), r-2), 1)
     # Join the inner rails at their feet with a matching-width bottom bevel.
-    face((149, 159, 179), [(-9, 284), (9, 284), (5, 280), (-5, 280)])
+    face((149, 159, 179), [(-8, 279), (8, 279), (4, 275), (-4, 275)])
+    # Short grey facets sit within the light inner rails at the lower bend.
+    for side in (-1, 1):
+        face((99, 109, 129), [(side*5, 282), (side*6.5, 282),
+                             (side*6, 277), (side*4.5, 277)])
+    # Center seam in the bare inward foot, following the clamp's own axis.
+    pygame.draw.line(surface, (39, 45, 58), p(0, 275), p(0, 263), 1)
 
 
-def draw_jewel(surface, angle, lit=False):
+def draw_jewel(surface, angle, lit=False, *, palette=(JEWEL_OFF, JEWEL_LIT)):
     """Raised jewel with a short outward extrusion and its own beveled sides."""
     project, base_face = chevron_geometry(surface, angle, .7)
 
     def p(x, radius):
-        # Preserve the top and lift the lower tip by roughly four screen pixels.
-        bottom_lift = 6*max(0, min(1, (360-radius)/66))
-        return project(x, radius+6+bottom_lift)
+        return project(x, radius+6)
 
     def face(color, points, width=0):
         pygame.draw.polygon(surface, color, [p(x, radius) for x, radius in points], width)
 
     # Join the original footprint to the raised face without widening the jewel.
     base_face((34, 29, 34), [(-30, 360), (30, 360), (30, 366), (-30, 366)])
-    base_face((80, 73, 84), [(-27, 350), (-7, 300), (-7, 306), (-27, 356)])
-    base_face((48, 42, 50), [(27, 350), (7, 300), (7, 306), (27, 356)])
+    # Raised side rails and a flat lower lip frame the lens, leaving its top open.
+    for side in (-1, 1):
+        face((113, 124, 145), [(side*34, 364), (side*30, 364),
+                              (side*8, 292), (side*13, 292)])
+    face((113, 124, 145), [(-13, 292), (13, 292), (10, 288), (-10, 288)])
     # The broad upper cap is part of the same jewel, not a metallic strip.
-    jewel = [(-30, 360), (30, 360), (26, 348), (7, 294),
-             (-7, 294), (-26, 348)]
-    face(chevron_light_color(JEWEL_OFF, lit), jewel)
-    face((38, 42, 51), [(-4, 297), (0, 299), (4, 297), (3, 293), (0, 290), (-3, 293)])
+    jewel = [(-30, 360), (30, 360), (26, 348), (10, 296), (7, 296),
+             (0, 303), (-7, 296), (-10, 296), (-26, 348)]
+    face(chevron_light_color(palette[0], lit, palette[1]), jewel)
+    face((38, 42, 51), [(-7, 296), (0, 303), (7, 296), (4, 291), (0, 289), (-4, 291)])
+    # A real bevel band follows the triangular notch underneath its fine outline.
+    face((113, 124, 145), [(-8, 295), (0, 304), (8, 295),
+                          (6, 296), (0, 301), (-6, 296)])
     # Open at the top: outline only the left side, bottom, and right side.
-    border = [jewel[i] for i in (0, 5, 4, 3, 2, 1)]
+    border = [jewel[0]] + list(reversed(jewel[1:]))
     pygame.draw.lines(surface, (163, 169, 181), False,
                       [p(x, radius) for x, radius in border], 1)
 
@@ -210,7 +277,7 @@ def make_gate_image(ui, *, include_chevrons=True):
             scale = min(29/glyph.get_width(), 28/glyph.get_height())
             glyph = pygame.transform.smoothscale(glyph, (max(1, round(glyph.get_width()*scale)),
                                                        max(1, round(glyph.get_height()*scale))))
-            glyph = pygame.transform.rotate(glyph, -angle)
+            glyph = pygame.transform.rotate(glyph, -angle+OFFWORLD_GATE_GLYPH_ROTATIONS.get(i, 0))
             image.blit(glyph, glyph.get_rect(center=(center[0]+offset[0], center[1]+offset[1])))
     # Narrow inner vents and the zigzag engraving directly around the aperture.
     for i in range(195):

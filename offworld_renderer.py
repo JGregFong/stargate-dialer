@@ -1,5 +1,7 @@
 """Offworld gate rendering; does not call into the Earth console renderer."""
 import pygame
+from atlantis import ACCENT, GLYPH_LETTERS, PegasusGlyphs, draw_gate
+from pegasus import glyph_routes
 from gate_drawing import GateDrawing
 from gate_art import make_gate_image, draw_chevron
 from ui_geometry import CENTER, CHEVRON_ANGLES, HORIZON_RADIUS, GATE_SCALE, dialing_angles
@@ -18,6 +20,7 @@ class OffworldRenderer(GateDrawing):
         sources = [ui.glyph.image(i, 215) for i in range(39)]
         self.slot_reference_size = (max(s.get_width() for s in sources), max(s.get_height() for s in sources))
         self.event_horizon = None
+        self.pegasus_glyphs = PegasusGlyphs()
 
     def reset(self, visual):
         self.visual = visual
@@ -28,6 +31,38 @@ class OffworldRenderer(GateDrawing):
         self.visual.update(now)
         ui.canvas.fill(d.theme.background)
         ui.buttons = []
+        locked = self.visual.closing_chevrons if self.visual.horizon_closing else d.locked
+        lights = {angle: self.visual.chevron_light(index, locked, now)
+                  for index, angle in enumerate(dialing_angles(d.symbol_count))}
+        if d.pegasus_dialing:
+            draw_gate(ui.canvas, lights, self.pegasus_track(now), self.pegasus_glyphs)
+            self.draw_event_horizon(now)
+        else:
+            self.draw_milky_way(now, lights)
+        ui.button((435, 883, 215, 30), 'DIAL HOME DEVICE', 'keyboard')
+        ui.button((675, 883, 155, 30), 'TRAVEL', 'travel', can_travel(d))
+
+    def pegasus_track(self, now):
+        d, visual = self.dialer, self.visual
+        if not visual.show_address(d):
+            return {}
+        routes = glyph_routes(d.symbol_count)
+        track = {route[-1]: (glyph, ACCENT)
+                 for route, glyph in zip(routes, d.sequence[:d.locked]) if glyph in GLYPH_LETTERS}
+        if not d.sequence and visual.fade_alpha:
+            color = tuple(round(channel*visual.fade_alpha/255) for channel in ACCENT)
+            track = {route[-1]: (glyph, color)
+                     for route, glyph in zip(routes, visual.closing_slots) if glyph in GLYPH_LETTERS}
+        motion = d.pegasus_motion(now)
+        if motion is not None:
+            glyph, angle = motion
+            if glyph in GLYPH_LETTERS:
+                # The entering glyph temporarily takes the tile under the previous lock.
+                track[angle] = (glyph, (207, 246, 255))
+        return track
+
+    def draw_milky_way(self, now, lights):
+        ui, d = self.ui, self.dialer
         if self.gate_image is None:
             self.gate_image = make_gate_image(ui, include_chevrons=False)
         ui.canvas.blit(self.gate_image, (0, 0))
@@ -46,9 +81,6 @@ class OffworldRenderer(GateDrawing):
         ui.canvas.blit(ring, ring.get_rect(center=CENTER))
         pygame.draw.circle(ui.canvas, (0, 0, 0), CENTER, self.horizon_radius)
         self.draw_event_horizon(now)
-        locked = self.visual.closing_chevrons if self.visual.horizon_closing else d.locked
-        lights = {angle: self.visual.chevron_light(index, locked, now)
-                  for index, angle in enumerate(dialing_angles(d.symbol_count))}
         slide = 0
         encoding = self.visual.rotary_encoding(d, now)
         if encoding is not None:
@@ -67,6 +99,3 @@ class OffworldRenderer(GateDrawing):
             elif index < len(self.visual.closing_slots):
                 self.draw_slot_glyph(self.visual.closing_slots[index], slot,
                                      alpha=self.visual.fade_alpha)
-        # The only persistent controls are access to the DHD and traversal.
-        ui.button((435, 883, 215, 30), 'DIAL HOME DEVICE', 'keyboard')
-        ui.button((675, 883, 155, 30), 'TRAVEL', 'travel', can_travel(d))

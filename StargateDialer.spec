@@ -11,6 +11,8 @@ a = Analysis(
     datas=pygame_data + [
         (str(root / 'stargate_sg1_adress_glyphs.ttf'), '.'),
         (str(root / 'BankGothic Bold.ttf'), '.'),
+        *[(str(root / name), '.') for name in ('atlantis-glyphs.ttf', 'atlantis-glyphs-readme.txt')
+          if (root / name).is_file()],
         # Custom videos remain external: avoid bundling multi-gigabyte footage.
         *[(str(path), 'media/' + path.name) for path in (root / 'media').iterdir()
           if path.is_dir() and path.name not in ('video', 'videos')],

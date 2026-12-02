@@ -5,7 +5,7 @@ Dependencies are injected explicitly; this component owns its interaction state.
 import time
 import textwrap
 import pygame
-from glyph_database import glyphs, address_database
+from milkyway_database import glyphs, address_database
 from ui_geometry import W, H, BG, CYAN, DIM, RED, WHITE, YELLOW, GREEN
 
 

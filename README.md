@@ -146,8 +146,8 @@ as game artwork.
 The offworld keyboard has two rings of 19 wedge buttons and a central red
 **ACTIVATE** dome. Select the destination glyphs, then the local origin, then
 activate. Glyph presses light their buttons immediately and queue in order.
-Length controls support 7–9-symbol addresses on Earth. Arrival offworld switches
-to seven-symbol mode, hides the address-mode controls, and rejects longer
+Length controls support 7–9-symbol addresses on Earth. Arrival at a Milky Way
+offworld gate switches to seven-symbol mode, hides the address-mode controls, and rejects longer
 address loads. To return, enter Earth's address **27, 25, 4, 35, 10, 28**, then
 the local origin. Press the dome to activate, then click **TRAVEL** after
 connecting. Each wedge has its own hover and click area.
@@ -216,6 +216,18 @@ Preview without travelling:
 
 `--abydos` launches directly on Abydos with the offworld DHD hidden; it is a shortcut
 for `--theme abydos`. Packaged builds also accept `StargateDialer.exe --abydos`.
+
+Run `python main.py --atlantis` and select **Dial Home Device** to open the
+Atlantis keypad. Select six or seven destination glyphs, then Subido, the
+local point of origin. The keypad reveals a seventh destination slot when needed.
+The placeholder Earth address is Tahnan, Setas, Amiwill, Acjesis, Ca Po, Arami,
+and Aaxel, followed by Subido.
+The center triangle engages or shuts down the gate.
+
+Place the supplied `atlantis-glyphs.ttf` and its readme (as
+`atlantis-glyphs-readme.txt`) next to `main.py` for local use. The keypad
+falls back to the font's letter keys if the file is absent. The keypad
+follows the Atlantis DHD chart.
 Arrival offworld also hides the DHD. Click **GLYPH KEYBOARD** to open it manually.
 
 ## Address archive
@@ -394,8 +406,9 @@ Its supporting modules have no Pygame dependency:
 The cycle clock stays in `simulator.py` so encoding, ring motion, and audio share
 timing. `gate_audio.py` coordinates gate, computer, and iris channels; `iris.py`
 implements aperture motion and drawing; `glyph.py` renders the bundled glyph font.
-`glyph_database.address_database` is authoritative. Legacy `address_list` is
-retained for compatibility and is not used for destination resolution.
+`milkyway_database.py` and `pegasus_database.py` hold separate destination
+catalogs. The Milky Way catalog's legacy `address_list` is retained for
+compatibility. Destination resolution uses each catalog's `address_database`.
 
 ## Verification
 

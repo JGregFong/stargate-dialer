@@ -1,7 +1,7 @@
 """Font-backed glyph rendering. IDs follow glyph_database."""
 from pathlib import Path
 import pygame
-from glyph_database import glyph_letters
+from milkyway_database import glyph_letters
 
 # Shared font location and orientation corrections applied across every screen.
 FONT_PATH = Path(__file__).resolve().parent / 'stargate_sg1_adress_glyphs.ttf'
