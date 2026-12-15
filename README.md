@@ -46,12 +46,14 @@ hidden; closing it hides the keyboard without exiting the simulator. The main
 console contains the gate, address slots, diagnostics, status, command field,
 **OPTIONS**, and **LOAD DESTINATION**.
 
-The keyboard uses a 1280 × 300 layout with spaced control groups and glyph rows;
-resizing scales both the display and its click targets together.
+The Earth keyboard uses a 1280 × 240 layout. Resizing scales both the display
+and its click targets together.
 
 The keyboard provides Earth (0), destination glyphs 1–38, **7 SYM / 8 SYM /
 9 SYM**, **UNDO**, **CLEAR**, **ACTIVATE**, **SHUTDOWN / ESC**, **IRIS**, and the
-**DHD** toggle, and **SPEED** button. Hover over a destination glyph to see its name.
+**DHD** toggle and **SPEED** button. Hover over a destination glyph to see its
+name. Press the QWERTY shortcuts shown on the glyph buttons from either Earth
+window. **Q** or **Space** selects the Earth origin.
 
 Across the keyboard, Options, and archive, selected controls use a green outline
 and fill. Hover brightens an available control; disabled controls use muted text
@@ -231,10 +233,10 @@ Dawnre, Ramnon, Gilltin, Elenami**, followed by **Subido**. This is a placeholde
 pending the canonical sequence.
 The center triangle engages or shuts down the gate.
 
-Place the supplied `atlantis-glyphs.ttf` and its readme (as
-`atlantis-glyphs-readme.txt`) next to `main.py` for local use. The keypad
-falls back to the font's letter keys if the file is absent. The keypad
-follows the Atlantis DHD chart.
+The keypad follows the Atlantis DHD chart. To use the optional Pegasus glyph
+font, place `atlantis-glyphs.ttf` and `atlantis-glyphs-readme.txt` next to
+`main.py` before running from source or building an executable. Without the
+font, the keypad displays letter labels.
 The DHD starts hidden on arrival.
 
 ## Address archive

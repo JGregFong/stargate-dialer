@@ -1,5 +1,26 @@
 # Changelog
 
+## v3.0.0 — The Atlantis release
+
+### Added
+
+- Travel between Earth and Atlantis. Atlantis has a Pegasus gate with an illuminated glyph track, its own gate sounds, and a dedicated keypad that accepts seven- and eight-symbol addresses, including the local origin Subido.
+- Use the on-screen QWERTY shortcut labels to enter glyphs on the SGC console. Q or Space selects Earth as the point of origin.
+- Loop a custom event-horizon video from beginning to end with optional timestamps.
+- Smoke-test the Atlantis gate and keypad from source and in the Windows and Linux builds. GitHub releases include both platform archives and a SHA-256 checksum file.
+
+### Changed
+
+- Display elapsed wormhole time as seven-segment digits with hundredths of a second.
+- Make the Abydos DHD more compact, keep it circular when resized, and clarify its control labels and disabled states.
+- Edit video timestamps in place with a cursor and standard navigation and deletion keys.
+
+### Fixed
+
+- Preserve the eight-symbol Pegasus glyph layout during gate shutdown.
+- Keep Earth's dialing preference when traveling offworld and returning.
+- Smooth the transition from active event-horizon video to the closing sequence.
+
 ## v2.0.0 — the Abydos release
 
 ### Added
