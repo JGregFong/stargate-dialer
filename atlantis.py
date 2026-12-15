@@ -55,14 +55,15 @@ class GlyphOutline:
         sides = [(b-a).cross(point-a) for a, b in zip(self.points, self.points[1:]+self.points[:1])]
         return min(sides) >= 0 or max(sides) <= 0
 
-    def glyph_scale(self, size):
+    def glyph_scale(self, size, rotation=0):
         """Fit a centered glyph rectangle inside the padded edges."""
         width, height = size
         scales = []
         for a, b in zip(self.points, self.points[1:]+self.points[:1]):
             edge = b-a
             clearance = abs(edge.cross(self.center-a)) - self.padding*edge.length()
-            rectangle_extent = (abs(edge.y)*width + abs(edge.x)*height)/2
+            local_edge = edge.rotate(rotation)
+            rectangle_extent = (abs(local_edge.y)*width + abs(local_edge.x)*height)/2
             scales.append(clearance/rectangle_extent)
         return min(scales)
 
@@ -148,10 +149,10 @@ class PegasusGlyphs:
         self.font = None
         self.images = {}
 
-    def draw(self, canvas, glyph_id, center, color, fit=41, outline=None):
+    def draw(self, canvas, glyph_id, center, color, fit=41, outline=None, rotation=0):
         if self.font is None:
             self.font = pygame.font.Font(str(FONT_PATH) if FONT_PATH.is_file() else None, 84)
-        key = (glyph_id, color, fit, outline)
+        key = (glyph_id, color, fit, outline, rotation)
         if key not in self.images:
             letter = GLYPH_LETTERS[glyph_id]
             if letter == 'x':
@@ -165,9 +166,10 @@ class PegasusGlyphs:
             source = source.subsurface(source.get_bounding_rect())
             scale = fit / max(source.get_size())
             if outline is not None:
-                scale = min(scale, outline.glyph_scale(source.get_size()))
-            self.images[key] = pygame.transform.smoothscale(
+                scale = min(scale, outline.glyph_scale(source.get_size(), rotation))
+            image = pygame.transform.smoothscale(
                 source, tuple(max(1, round(value*scale)) for value in source.get_size()))
+            self.images[key] = pygame.transform.rotate(image, rotation) if rotation else image
         image = self.images[key]
         canvas.blit(image, image.get_rect(center=center))
 
@@ -283,7 +285,7 @@ def draw_gate(canvas, lights, track_glyphs, glyphs):
         pygame.draw.polygon(canvas, (35, 56, 85), tile.points)
         if angle in track_glyphs:
             glyph_id, color = track_glyphs[angle]
-            glyphs.draw(canvas, glyph_id, tile.center, color, fit=26, outline=tile)
+            glyphs.draw(canvas, glyph_id, tile.center, color, fit=26, outline=tile, rotation=-angle)
     for angle in GATE_CHEVRONS:
         draw_chevron(canvas, angle, lit=lights.get(angle, 0),
                      palette=CHEVRON_PALETTE, scale=.78, mount_radius=353,

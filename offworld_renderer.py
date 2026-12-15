@@ -32,8 +32,11 @@ class OffworldRenderer(GateDrawing):
         ui.canvas.fill(d.theme.background)
         ui.buttons = []
         locked = self.visual.closing_chevrons if self.visual.horizon_closing else d.locked
+        symbol_count = d.symbol_count
+        if d.pegasus_dialing and not d.sequence and self.visual.closing_dhd:
+            symbol_count = self.visual.closing_symbol_count
         lights = {angle: self.visual.chevron_light(index, locked, now)
-                  for index, angle in enumerate(dialing_angles(d.symbol_count))}
+                  for index, angle in enumerate(dialing_angles(symbol_count))}
         if d.pegasus_dialing:
             draw_gate(ui.canvas, lights, self.pegasus_track(now), self.pegasus_glyphs)
             self.draw_event_horizon(now)
@@ -51,13 +54,13 @@ class OffworldRenderer(GateDrawing):
                  for route, glyph in zip(routes, d.sequence[:d.locked]) if glyph in GLYPH_LETTERS}
         if not d.sequence and visual.fade_alpha:
             color = tuple(round(channel*visual.fade_alpha/255) for channel in ACCENT)
+            routes = glyph_routes(visual.closing_symbol_count)
             track = {route[-1]: (glyph, color)
                      for route, glyph in zip(routes, visual.closing_slots) if glyph in GLYPH_LETTERS}
         motion = d.pegasus_motion(now)
         if motion is not None:
             glyph, angle = motion
-            if glyph in GLYPH_LETTERS:
-                # The entering glyph temporarily takes the tile under the previous lock.
+            if glyph in GLYPH_LETTERS and angle not in track:
                 track[angle] = (glyph, (207, 246, 255))
         return track
 

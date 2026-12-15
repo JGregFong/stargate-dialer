@@ -32,6 +32,12 @@ jobs:
         run: uv run --locked main.py --preview "$RUNNER_TEMP/connected.png"
       - name: Smoke-test Abydos preview rendering
         run: uv run --locked main.py --abydos --preview "$RUNNER_TEMP/abydos.png"
+      - name: Smoke-test Atlantis gate and keypad rendering
+        run: |
+          uv run --locked main.py --atlantis --preview "$RUNNER_TEMP/atlantis-gate.png"
+          uv run --locked main.py --atlantis --keyboard-preview "$RUNNER_TEMP/atlantis-keypad.png"
+          test -s "$RUNNER_TEMP/atlantis-gate.png"
+          test -s "$RUNNER_TEMP/atlantis-keypad.png"
 
   build:
     name: Build ${{ matrix.platform }}
@@ -77,10 +83,16 @@ jobs:
           import zipfile
 
           binary = Path('dist', os.environ['BUILD_BINARY']).resolve()
-          preview = Path(os.environ['RUNNER_TEMP'], 'packaged-preview.png')
-          subprocess.run([str(binary), '--preview', str(preview)], check=True, timeout=120)
-          if not preview.is_file() or preview.stat().st_size == 0:
-              raise RuntimeError('Packaged executable did not generate its preview')
+          previews = [
+              ('earth', ['--preview']),
+              ('atlantis-gate', ['--atlantis', '--preview']),
+              ('atlantis-keypad', ['--atlantis', '--keyboard-preview']),
+          ]
+          for name, flags in previews:
+              preview = Path(os.environ['RUNNER_TEMP'], f'packaged-{name}.png')
+              subprocess.run([str(binary), *flags, str(preview)], check=True, timeout=120)
+              if not preview.is_file() or preview.stat().st_size == 0:
+                  raise RuntimeError(f'Packaged executable did not generate {name} preview')
           output = Path('dist', 'StargateDialer-' + os.environ['BUILD_PLATFORM'])
           if os.name == 'nt':
               with zipfile.ZipFile(str(output) + '.zip', 'w', zipfile.ZIP_DEFLATED) as archive:

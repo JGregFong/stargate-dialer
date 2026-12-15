@@ -111,7 +111,7 @@ request instead. Without an activation request, the fully encoded gate stays
 
 A successful connection displays **ACTIVE**, a green OK indicator per locked
 symbol, a procedural blue event horizon, and an elapsed-time display counting up
-from **00:00** when the connection opens. Automatic closure still occurs after
+from **00:00.00** when the connection opens. Automatic closure still occurs after
 38 minutes by default. The **RANDOM DURATION** toggle in Options adds a randomly
 chosen **5–45 seconds** to each new connection's lifetime. It defaults to off;
 changing it affects the next connection, not one already open.
@@ -126,16 +126,19 @@ the console animates braking or closure as appropriate.
 
 ## Planet themes and offworld DHD framework
 
-Earth remains the default console. Dial Abydos, wait for a successful connection,
-then click **TRAVEL** to arrive. Arrival switches to the local theme while
-preserving the open connection at both ends. After a 1.5-second grace period,
+Earth remains the default console. Dial Abydos or Atlantis, wait for a
+successful connection, then click **TRAVEL** to arrive. Arrival switches to
+the local theme while preserving the open connection at both ends. After a 1.5-second grace period,
 both gates shut down together. Manual shutdown during that period closes both
 early; travel does not replay opening audio. Connecting alone never changes location.
 
 Arrival gates show an incoming connection with empty address slots and unselected
 DHD keys. The departure address stays at its source and is not shown during the
 arrival gate's shutdown fade. A fresh local entry restores normal address display.
-Offworld gates show a fixed frame and glyph slots without telemetry, iris, or
+
+### Abydos
+
+The Abydos gate shows a fixed frame and glyph slots without telemetry, iris, or
 Earth-style flying glyph animations. The inner ring can rotate in Spinning and
 Rotary modes. The event horizon still opens and closes.
 The gate has layered metallic bands, engraved track panels, inner vents, and
@@ -143,7 +146,7 @@ ribbed V-shaped chevrons with recessed jewels that illuminate as symbols lock.
 The gate image is drawn procedurally; the reference photographs are not bundled
 as game artwork.
 
-The offworld keyboard has two rings of 19 wedge buttons and a central red
+The Abydos DHD has two rings of 19 wedge buttons and a central red
 **ACTIVATE** dome. Select the destination glyphs, then the local origin, then
 activate. Glyph presses light their buttons immediately and queue in order.
 Length controls support 7–9-symbol addresses on Earth. Arrival at a Milky Way
@@ -163,7 +166,7 @@ sets. Earth retains its original chevron sounds.
 While idle, click the dialing mode button to cycle through three modes:
 
 - **DHD DIALING** is the default. The ring stays still and each queued glyph
-  engages its chevron after a short 0.2-second delay.
+  engages its chevron after a short 0.4-second delay.
 - **SPINNING DIALING** uses the same engagement delay. The ring spins continuously
   between entries and begins slowing when the final chevron engages.
 - **ROTARY DIALING** turns the ring to each queued glyph before engaging its
@@ -194,7 +197,7 @@ origin artwork, keyboard inventory, and a reserved ambient-sound path. DHD RGB
 channels stay within ±24 of the shared base `(82, 79, 69)`. Supported styles are
 `weathered-stone` and `smooth-metal`. Ambient playback is deferred.
 
-The 38-button requirement includes the origin, so each offworld profile replaces
+The 38-button requirement includes the origin, so each Milky Way offworld profile replaces
 one of the 38 shared glyphs. `omitted_glyph` is configurable; the initial Abydos
 profile omits glyph 12 (Aquila), matching the configured 19+19 arrangement.
 Both ring orders are defined clockwise from twelve o'clock in `themes.py`;
@@ -204,7 +207,7 @@ Internal ID 0 means local origin; Abydos renders glyph 39 (font character `n`),
 while Earth retains its bundled origin glyph. Add origin artwork in `glyph.py`
 and its validated key in `PlanetTheme` when introducing further planets.
 Register profiles in `PLANET_THEMES`; **TRAVEL** is enabled only for registered
-destinations. Earth and Abydos are the initial supported locations.
+destinations. Earth, Abydos, and Atlantis are supported travel locations.
 
 Preview without travelling:
 
@@ -217,18 +220,22 @@ Preview without travelling:
 `--abydos` launches directly on Abydos with the offworld DHD hidden; it is a shortcut
 for `--theme abydos`. Packaged builds also accept `StargateDialer.exe --abydos`.
 
-Run `python main.py --atlantis` and select **Dial Home Device** to open the
-Atlantis keypad. Select six or seven destination glyphs, then Subido, the
-local point of origin. The keypad reveals a seventh destination slot when needed.
-The placeholder Earth address is Tahnan, Setas, Amiwill, Acjesis, Ca Po, Arami,
-and Aaxel, followed by Subido.
+### Atlantis
+
+Run `python main.py --atlantis` to start directly on Atlantis. Click
+**DIAL HOME DEVICE** to open the keypad. Select six or seven destination glyphs,
+then Subido, the local point of origin. The keypad reveals a seventh destination
+slot when needed.
+The simulator's current Pegasus address for Earth is **Zeo, Poco Re, Once El,
+Dawnre, Ramnon, Gilltin, Elenami**, followed by **Subido**. This is a placeholder
+pending the canonical sequence.
 The center triangle engages or shuts down the gate.
 
 Place the supplied `atlantis-glyphs.ttf` and its readme (as
 `atlantis-glyphs-readme.txt`) next to `main.py` for local use. The keypad
 falls back to the font's letter keys if the file is absent. The keypad
 follows the Atlantis DHD chart.
-Arrival offworld also hides the DHD. Click **GLYPH KEYBOARD** to open it manually.
+The DHD starts hidden on arrival.
 
 ## Address archive
 
@@ -313,6 +320,10 @@ press **APPLY**. Acceptable formats are seconds, `MM:SS`, or `HH:MM:SS`, with
 optional decimal seconds. Click a field to place the cursor. Use Backspace or
 Delete to remove characters, then type at the cursor. Back/Cancel discards
 edits. Changes apply to the next connection.
+
+Enable **LOOP FULL VIDEO / NO TIMESTAMPS** to repeat the entire clip while the
+wormhole is active. In this mode the timestamp fields are hidden and shutdown
+uses the normal gate-closing animation.
 
 Playback starts at the opening marker when a connection is established. Shutdown
 jumps to the closing marker and plays the rest of the video before removing the
@@ -413,11 +424,13 @@ compatibility. Destination resolution uses each catalog's `address_database`.
 
 ## Verification
 
-Generate off-screen connected-state screenshots for Earth and Abydos:
+Generate off-screen gate and keypad previews with these commands.
 
 ```sh
 uv run main.py --preview connected.png
 uv run main.py --abydos --preview abydos.png
+uv run main.py --atlantis --preview atlantis.png
+uv run main.py --atlantis --keyboard-preview atlantis-keypad.png
 ```
 
 For headless Linux verification:
@@ -425,14 +438,17 @@ For headless Linux verification:
 ```sh
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run main.py --preview connected.png
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run main.py --abydos --preview abydos.png
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run main.py --atlantis --preview atlantis.png
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy uv run main.py --atlantis --keyboard-preview atlantis-keypad.png
 ```
 
 The existing virtual environment's Python can be used instead of `uv run`.
 If you have a local copy of the Python test suite, run it with
 `uv run python -m unittest discover -v`. Test files are ignored by Git.
-The GitHub Actions workflow `.github/workflows/headless-tests.yml` smoke-tests both
-previews on pushes, pull requests, and manual runs, then builds and smoke-tests
-Windows and Linux executables.
+The GitHub Actions workflow `.github/workflows/headless-tests.yml` smoke-tests the
+Earth, Abydos, and Atlantis gates and the Atlantis keypad from source. It also
+checks the Earth and Atlantis gates and the Atlantis keypad in the Windows and
+Linux executables.
 It uses Python 3.14, locked dependencies from `uv.lock`, and SDL dummy video/audio
 drivers.
 Screenshots are in `previews/`; visual references are in `reference/`.
@@ -462,8 +478,8 @@ system and must be run on that platform. Linux builds target Ubuntu
 22.04 or compatible newer distributions and require desktop graphics/audio system
 libraries. Python does not need to be installed on the target machine.
 
-Both builds run the packaged executable with `--preview` before uploading it,
-checking that the bundled runtime, imports, fonts, and rendering assets load.
+Both builds generate the Earth and Atlantis gate previews and the Atlantis
+keypad preview before uploading the executable.
 A failed preview prevents uploading that platform's artifact.
 
 `StargateDialer.spec` defines a single-file native build containing the Python

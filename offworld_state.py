@@ -9,6 +9,7 @@ class OffworldVisualState(GateMotionState):
     closing_slots: tuple[int, ...] = ()
     closing_dhd: tuple[int, ...] = ()
     closing_chevrons: int = 0
+    closing_symbol_count: int = 7
     fade_started: float | None = None
     fade_duration: float = 2.0
     fade_alpha: int = 0
@@ -108,8 +109,9 @@ class OffworldVisualState(GateMotionState):
         self.fade_started = None
         self.fade_alpha = 0
 
-    def begin_fade(self, slots, dhd, now, *, delay=.2):
+    def begin_fade(self, slots, dhd, now, *, delay=.2, symbol_count=7):
         self.closing_slots, self.closing_dhd = tuple(slots), tuple(dhd)
+        self.closing_symbol_count = symbol_count
         self.fade_started, self.fade_alpha = now+delay, 255
 
     def begin_shutdown(self, dialer, now):
@@ -127,7 +129,8 @@ class OffworldVisualState(GateMotionState):
             self.ring_return = None
         if dialer.sequence:
             braking = self.ring_return[2] if self.ring_return else 0
-            self.begin_fade(dialer.sequence[:dialer.locked], dialer.sequence, now, delay=braking+.2)
+            self.begin_fade(dialer.sequence[:dialer.locked], dialer.sequence, now,
+                            delay=braking+.2, symbol_count=dialer.symbol_count)
         return connected
 
     def begin_close(self, now, duration):
@@ -135,7 +138,8 @@ class OffworldVisualState(GateMotionState):
         self.rest_rotation = self.last_ring_rotation
         self.horizon_opening = None
         self.horizon_closing = (now, duration)
-        self.begin_fade(self.last_connected_sequence, self.last_connected_sequence, now, delay=duration+.2)
+        self.begin_fade(self.last_connected_sequence, self.last_connected_sequence, now,
+                        delay=duration+.2, symbol_count=max(7, self.closing_chevrons))
 
     def finish_horizon_close(self, started, duration):
         self.horizon_closing = None

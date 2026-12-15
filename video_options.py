@@ -32,13 +32,14 @@ class VideoOptions:
         self.focus = None
         self.error = ''
         self.duration = None
-        self.replace_text = False
+        self.cursor = 0
 
     def open(self):
         self.draft = replace(self.settings)
         self.text = {'opening': format_timestamp(self.draft.opening),
                      'closing': format_timestamp(self.draft.closing)}
         self.opened, self.focus, self.error, self.duration = True, None, '', None
+        self.cursor = 0
 
     def draw(self):
         ui = self.ui
@@ -63,8 +64,10 @@ class VideoOptions:
             for name, rect in self.fields.items():
                 ui.text(name.upper() + ' TIMESTAMP', (250, rect.y + 10), 16, CYAN)
                 ui.control(rect, selected=self.focus == name)
-                ui.text(self.text[name] + ('_' if self.focus == name else ''),
-                        (rect.x + 12, rect.y + 10), 16, WHITE)
+                ui.text(self.text[name], (rect.x + 12, rect.y + 10), 16, WHITE)
+                if self.focus == name:
+                    x = rect.x + 12 + ui.fonts[16].size(self.text[name][:self.cursor])[0]
+                    pygame.draw.line(ui.canvas, WHITE, (x, rect.y + 8), (x, rect.bottom - 8))
         instructions = ([
             'Loop mode repeats the entire video from beginning to end.',
             'Opening and closing timestamps are ignored in this mode.',
@@ -121,22 +124,43 @@ class VideoOptions:
                 self.opened = False
             elif self.focus:
                 if event.key == pygame.K_BACKSPACE:
-                    self.text[self.focus] = '' if self.replace_text else self.text[self.focus][:-1]
-                    self.replace_text = False
+                    if self.cursor > 0:
+                        text = self.text[self.focus]
+                        self.text[self.focus] = text[:self.cursor - 1] + text[self.cursor:]
+                        self.cursor -= 1
+                elif event.key == pygame.K_DELETE:
+                    text = self.text[self.focus]
+                    self.text[self.focus] = text[:self.cursor] + text[self.cursor + 1:]
+                elif event.key == pygame.K_LEFT:
+                    self.cursor = max(0, self.cursor - 1)
+                elif event.key == pygame.K_RIGHT:
+                    self.cursor = min(len(self.text[self.focus]), self.cursor + 1)
+                elif event.key == pygame.K_HOME:
+                    self.cursor = 0
+                elif event.key == pygame.K_END:
+                    self.cursor = len(self.text[self.focus])
                 elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                     self.apply()
                 elif event.key == pygame.K_TAB:
                     self.focus = 'closing' if self.focus == 'opening' else 'opening'
-                    self.replace_text = True
+                    self.cursor = len(self.text[self.focus])
                 else:
                     value = getattr(event, 'unicode', '')
                     if value and all(c in '0123456789:.' for c in value) and len(self.text[self.focus]) < 20:
-                        self.text[self.focus] = value if self.replace_text else self.text[self.focus] + value
-                        self.replace_text = False
+                        text = self.text[self.focus]
+                        if len(text) + len(value) <= 20:
+                            self.text[self.focus] = text[:self.cursor] + value + text[self.cursor:]
+                            self.cursor += len(value)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             self.focus = next((name for name, rect in self.fields.items()
                                if not self.draft.loop and rect.collidepoint(self.ui.mouse)), None)
-            self.replace_text = self.focus is not None
+            if self.focus:
+                text = self.text[self.focus]
+                font = self.ui.fonts.get(16)
+                offset = self.ui.mouse[0] - self.fields[self.focus].x - 12
+                self.cursor = (min(range(len(text) + 1),
+                                   key=lambda index: abs(font.size(text[:index])[0] - offset))
+                               if font else len(text))
             for rect, action, enabled in self.ui.buttons:
                 if enabled and rect.collidepoint(self.ui.mouse):
                     if action == 'video_loop':
