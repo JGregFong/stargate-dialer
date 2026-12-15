@@ -310,8 +310,9 @@ Open **OPTIONS → EVENT HORIZON VIDEO**, choose **SELECT VIDEO FILE**, and sele
 an MKV, MP4, WebM, AVI, MOV, or M4V file. Selecting a valid file enables playback
 in the draft. Edit the **OPENING TIMESTAMP** and **CLOSING TIMESTAMP** fields and
 press **APPLY**. Acceptable formats are seconds, `MM:SS`, or `HH:MM:SS`, with
-optional decimal seconds. Clicking a field and typing
-replaces its value. Back/Cancel discards edits. Changes apply to the next connection.
+optional decimal seconds. Click a field to place the cursor. Use Backspace or
+Delete to remove characters, then type at the cursor. Back/Cancel discards
+edits. Changes apply to the next connection.
 
 Playback starts at the opening marker when a connection is established. Shutdown
 jumps to the closing marker and plays the rest of the video before removing the

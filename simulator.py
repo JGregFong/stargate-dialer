@@ -24,7 +24,7 @@ class Dialer:
         self.connection = Connection(connection_seconds)
         self.activation = Activation()
         self.dial_id = 0
-        self.behavior = 'current'
+        self.preferred_behavior = 'current'
         self.theme = EARTH
         self.offworld_dialing_mode = 'dhd'
         self.preferred_symbol_count = 7
@@ -43,6 +43,10 @@ class Dialer:
     @property
     def destinations(self):
         return pegasus_addresses if self.pegasus_dialing else address_database
+
+    @property
+    def behavior(self):
+        return 'dhd' if self.theme.offworld else self.preferred_behavior
 
     @property
     def symbol_count(self):
@@ -155,7 +159,8 @@ class Dialer:
             return False
         if behavior not in ('current', 'dhd') or self.state not in ('idle', 'failed'):
             return False
-        self.behavior = behavior
+        if not self.theme.offworld:
+            self.preferred_behavior = behavior
         self.reset()
         return True
 
@@ -336,7 +341,6 @@ class Dialer:
         self.theme = target
         if target.offworld and not self.pegasus_dialing:
             self.symbol_count = 7
-        self.behavior = 'dhd' if target.offworld else 'current'
         self.destination = origin.name.upper()
         self.message = f'ARRIVED / {target.name.upper()} / GATES CLOSING SHORTLY'
         return True
